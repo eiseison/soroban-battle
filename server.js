@@ -152,9 +152,14 @@ wss.on("connection", ws => {
     if (msg.type === "search_users") {
       if (!user) return;
       const query = String(msg.query || "").trim().toLocaleLowerCase().slice(0, 16);
-      const results = [...users.values()]
-        .filter(other => other.id !== user.id && query && other.name.toLocaleLowerCase().includes(query))
-        .slice(0, 20).map(other => ({...publicUser(other), isFriend:user.friends.has(other.id), pending:user.outgoing.has(other.id)}));
+      let people;
+      if (pool && query) {
+        const found = await pool.query("SELECT id,name FROM players WHERE id<>$1 AND name ILIKE $2 ORDER BY name LIMIT 20", [user.id, "%" + query + "%"]);
+        people = found.rows.map(row => { const onlineUser = users.get(row.id); return {id:row.id,name:row.name,online:!!(onlineUser && onlineUser.ws && onlineUser.ws.readyState===WebSocket.OPEN)}; });
+      } else {
+        people = [...users.values()].filter(other => other.id !== user.id && query && other.name.toLocaleLowerCase().includes(query)).slice(0,20).map(publicUser);
+      }
+      const results = people.map(other => ({...other,isFriend:user.friends.has(other.id),pending:user.outgoing.has(other.id)}));
       send(ws, {type:"search_results", results});
       return;
     }
