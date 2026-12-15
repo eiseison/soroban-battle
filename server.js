@@ -27,6 +27,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocket.Server({ server });
 const rooms = new Map();
 const users = new Map();
+const tournaments = new Map();
 const rounds = 10;
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }) : null;
 async function initDatabase() {
@@ -94,7 +95,7 @@ function publicRoom(room) {
     answered: room.players.map((p, i) => room.answered.has(i)),
     roundWinner: room.roundWinner ?? null,
     round: room.round,
-    totalRounds: rounds,
+    totalRounds: room.totalRounds || rounds,
     overtime: !!room.overtime,
     deuceStarted: !!room.deuceStarted,
     mode: room.mode || "beginner",
@@ -183,6 +184,7 @@ function finishRoom(room) {
     type:"finished", names:room.players.map(x => x.name),
     scores:room.players.map(x => x.score), winner
   }));
+  if (room.tournamentId) finishTournamentMatch(room, winner);
 }
 function leaveRoom(ws) {
   if (!ws.roomCode) return;
@@ -201,6 +203,64 @@ function refreshFriends(user) {
     if (friend) sendFriends(friend);
   }
 }
+
+function tournamentState(t, viewerId) {
+  return {
+    type:"tournament_state", id:t.id, status:t.status, hostId:t.hostId,
+    isHost:viewerId===t.hostId, roundNo:t.roundNo||0,
+    participants:t.participants.map(p=>({id:p.id,name:p.name})),
+    matches:(t.matches||[]).map(m=>({a:m.a.name,b:m.b.name,done:!!m.done,winner:m.winner?.name||null})),
+    champion:t.champion?.name||null
+  };
+}
+function broadcastTournament(t) {
+  for (const p of t.participants) send(p.ws, tournamentState(t,p.id));
+}
+function startTournamentRound(t, entrants) {
+  if (entrants.length===1) {
+    t.status="finished"; t.champion=entrants[0]; t.matches=[];
+    broadcastTournament(t);
+    for (const p of t.participants) send(p.ws,{type:"tournament_champion",name:t.champion.name});
+    return;
+  }
+  t.status="playing";
+  t.roundNo=(t.roundNo||0)+1;
+  const pool=[...entrants];
+  t.roundWinners=[];
+  if (pool.length%2===1) t.roundWinners.push(pool.pop());
+  t.matches=[];
+  while(pool.length>=2) {
+    const a=pool.shift(), b=pool.shift();
+    const code="T"+crypto.randomBytes(6).toString("hex");
+    const room={code,mode:t.mode,players:[
+      {ws:a.ws,name:a.name,score:0},{ws:b.ws,name:b.name,score:0}
+    ],round:0,question:null,answered:new Set(),status:"waiting",overtime:false,deuceStarted:false,totalRounds:5,tournamentId:t.id};
+    rooms.set(code,room); a.ws.roomCode=code; b.ws.roomCode=code;
+    t.matches.push({a,b,roomCode:code,done:false,winner:null});
+    room.players.forEach((p,i)=>send(p.ws,{type:"joined",code:"大会",playerIndex:i}));
+    startRound(room);
+  }
+  broadcastTournament(t);
+}
+function finishTournamentMatch(room,winnerIndex) {
+  const t=tournaments.get(room.tournamentId);
+  if(!t || t.status!=="playing")return;
+  const match=t.matches.find(m=>m.roomCode===room.code);
+  if(!match || match.done)return;
+  match.done=true;
+  match.winner=winnerIndex<0?null:room.players[winnerIndex];
+  if(match.winner)t.roundWinners.push(match.winner);
+  broadcastTournament(t);
+  if(t.matches.every(m=>m.done)) {
+    const winners=t.roundWinners;
+    if(winners.length===1) {
+      t.status="finished"; t.champion=winners[0];
+      broadcastTournament(t);
+      for(const p of t.participants)send(p.ws,{type:"tournament_champion",name:t.champion.name});
+    } else startTournamentRound(t,winners);
+  }
+}
+
 wss.on("connection", ws => {
   ws.on("message", async raw => {
     let msg;
@@ -301,6 +361,42 @@ wss.on("connection", ws => {
       await loadRelations(user);
       send(user.ws, {type:"notice", message:fromName + "さんとフレンドになりました！"});
       refreshFriends(user); return;
+    }
+
+    if (msg.type === "create_tournament") {
+      if (!user) return;
+      const ids=[...new Set((Array.isArray(msg.inviteIds)?msg.inviteIds:[]).map(x=>String(x).slice(0,80)))].filter(id=>id!==user.id && user.friends.has(id)).slice(0,15);
+      const invited=ids.map(id=>users.get(id)).filter(target=>target && target.ws && target.ws.readyState===WebSocket.OPEN);
+      const id=crypto.randomUUID();
+      const mode=msg.mode==="intermediate"?"intermediate":"beginner";
+      const t={id,hostId:user.id,hostName:user.name,participants:[{id:user.id,name:user.name,ws}],invitedIds:new Set(invited.map(x=>x.id)),status:"lobby",mode,roundNo:0,matches:[],roundWinners:[],champion:null};
+      tournaments.set(id,t);
+      for(const target of invited)send(target.ws,{type:"tournament_invite",tournamentId:id,fromName:user.name});
+      broadcastTournament(t);
+      send(ws,{type:"notice",message:`大会を作成！フレンド ${invited.length}人に招待を送ったよ。`});
+      return;
+    }
+    if (msg.type === "tournament_response") {
+      if (!user) return;
+      const t=tournaments.get(String(msg.tournamentId||""));
+      if(!t || t.status!=="lobby" || !t.invitedIds.has(user.id))return;
+      t.invitedIds.delete(user.id);
+      if(msg.accept && t.participants.length<16) {
+        if(!t.participants.some(p=>p.id===user.id))t.participants.push({id:user.id,name:user.name,ws});
+        send(ws,{type:"notice",message:"大会に参加したよ！主催者の開始を待とう。"});
+      } else send(ws,{type:"notice",message:"大会招待を辞退したよ。"});
+      broadcastTournament(t);
+      return;
+    }
+    if (msg.type === "start_tournament") {
+      if (!user) return;
+      const t=tournaments.get(String(msg.tournamentId||""));
+      if(!t || t.hostId!==user.id || t.status!=="lobby")return;
+      if(t.participants.length<2){send(ws,{type:"notice",message:"大会は2人以上で開始できるよ。"});return;}
+      const entrants=[...t.participants];
+      for(let i=entrants.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[entrants[i],entrants[j]]=[entrants[j],entrants[i]];}
+      startTournamentRound(t,entrants);
+      return;
     }
     if (msg.type === "invite_friend") {
       if (!user) return;
@@ -417,7 +513,7 @@ wss.on("connection", ws => {
       broadcast(room);
       const sortedScores = room.players.map(p => p.score).sort((a, b) => b - a);
       const scoreGap = sortedScores[0] - sortedScores[1];
-      if (room.round >= rounds) {
+      if (room.round >= (room.totalRounds || rounds)) {
         if (!room.overtime && scoreGap < 2) {
           room.overtime = true;
         } else if (room.overtime && scoreGap >= 2) {
