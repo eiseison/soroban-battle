@@ -37,6 +37,8 @@ async function initDatabase() {
   await pool.query("CREATE TABLE IF NOT EXISTS player_stats (user_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, marathon_best INTEGER NOT NULL DEFAULT 0, time_best INTEGER NOT NULL DEFAULT 0, tournament_wins INTEGER NOT NULL DEFAULT 0, equipped_achievement TEXT NOT NULL DEFAULT '')");
   await pool.query("ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS equipped_achievement TEXT NOT NULL DEFAULT ''");
   await pool.query("ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS character_id INTEGER NOT NULL DEFAULT 1");
+  await pool.query("CREATE TABLE IF NOT EXISTS match_history (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, opponent_name TEXT NOT NULL, result TEXT NOT NULL, my_score INTEGER NOT NULL, opponent_score INTEGER NOT NULL, played_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS match_history_user_date_idx ON match_history(user_id, played_at DESC)");
 }
 async function loadRelations(user) {
   if (!pool) return;
@@ -60,7 +62,7 @@ function achievementCatalog(st){return [
 function profileAchievements(st){return achievementCatalog(st).filter(a=>a.unlocked);}
 function profileTitle(st){return st.tournament_wins>=1?"大会チャンピオン":st.wins>=10?"そろばんマスター":st.wins>=5?"勝利コレクター":st.wins>=1?"チャレンジャー":"見習いプレイヤー";}
 function titleCatalog(st){return [{name:"見習いプレイヤー",requirement:"最初から",unlocked:true},{name:"チャレンジャー",requirement:"バトルで1勝",unlocked:st.wins>=1},{name:"勝利コレクター",requirement:"バトルで5勝",unlocked:st.wins>=5},{name:"そろばんマスター",requirement:"バトルで10勝",unlocked:st.wins>=10},{name:"大会チャンピオン",requirement:"大会で1回優勝",unlocked:st.tournament_wins>=1}];}
-async function recordMatch(room,winnerIndex){if(room.statsRecorded)return;room.statsRecorded=true;if(!pool)return;for(let i=0;i<room.players.length;i++){const id=room.players[i].ws?.userId;if(!id)continue;const r=winnerIndex<0?"draw":winnerIndex===i?"win":"loss";await pool.query("INSERT INTO player_stats (user_id,matches,wins,losses,draws) VALUES ($1,1,$2,$3,$4) ON CONFLICT (user_id) DO UPDATE SET matches=player_stats.matches+1,wins=player_stats.wins+EXCLUDED.wins,losses=player_stats.losses+EXCLUDED.losses,draws=player_stats.draws+EXCLUDED.draws",[id,r==="win"?1:0,r==="loss"?1:0,r==="draw"?1:0]);}}
+async function recordMatch(room,winnerIndex){if(room.statsRecorded)return;room.statsRecorded=true;if(!pool)return;for(let i=0;i<room.players.length;i++){const id=room.players[i].ws?.userId;if(!id)continue;const r=winnerIndex<0?"draw":winnerIndex===i?"win":"loss";await pool.query("INSERT INTO player_stats (user_id,matches,wins,losses,draws) VALUES ($1,1,$2,$3,$4) ON CONFLICT (user_id) DO UPDATE SET matches=player_stats.matches+1,wins=player_stats.wins+EXCLUDED.wins,losses=player_stats.losses+EXCLUDED.losses,draws=player_stats.draws+EXCLUDED.draws",[id,r==="win"?1:0,r==="loss"?1:0,r==="draw"?1:0]);const opponents=room.players.filter((_,j)=>j!==i);const opponentName=opponents.map(p=>p.name).join("・")||"相手";const opponentScore=Math.max(0,...opponents.map(p=>p.score));await pool.query("INSERT INTO match_history(user_id,opponent_name,result,my_score,opponent_score) VALUES($1,$2,$3,$4,$5)",[id,opponentName,r,room.players[i].score,opponentScore]);}}
 async function recordTournamentWin(id){if(pool&&id)await pool.query("INSERT INTO player_stats (user_id,tournament_wins) VALUES ($1,1) ON CONFLICT (user_id) DO UPDATE SET tournament_wins=player_stats.tournament_wins+1",[id]);}
 
 function send(ws, data) {
@@ -351,7 +353,8 @@ wss.on("connection", ws => {
         if(q.rowCount)st={...st,...q.rows[0]};
       }
       user.equippedAchievement=st.equipped_achievement||"";
-      send(ws,{type:"my_profile_data",profile:{id:user.id,name,...st,equippedAchievement:st.equipped_achievement||"",characterId:st.character_id||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st),titles:titleCatalog(st)}});
+      let recentMatches=[];if(pool){const h=await pool.query("SELECT opponent_name,result,my_score,opponent_score,played_at FROM match_history WHERE user_id=$1 ORDER BY played_at DESC LIMIT 20",[user.id]);recentMatches=h.rows.map(x=>({opponent:x.opponent_name,result:x.result,mine:x.my_score,theirs:x.opponent_score,date:new Date(x.played_at).toLocaleDateString("ja-JP")}));}
+      send(ws,{type:"my_profile_data",profile:{id:user.id,name,...st,recentMatches,equippedAchievement:st.equipped_achievement||"",characterId:st.character_id||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st),titles:titleCatalog(st)}});
       return;
     }
     if (msg.type === "profile_request") {
@@ -359,7 +362,8 @@ wss.on("connection", ws => {
       if(targetId===user.id || !user.friends.has(targetId)){send(ws,{type:"notice",message:"フレンドのプロフィールだけ見られるよ。"});return;}
       const target=users.get(targetId);let name=target?.name||"プレイヤー";let st={matches:0,wins:0,losses:0,draws:0,marathon_best:0,time_best:0,tournament_wins:0,equipped_achievement:""};
       if(pool){const p=await pool.query("SELECT name FROM players WHERE id=$1",[targetId]);if(!p.rowCount)return;name=p.rows[0].name;const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins,equipped_achievement,character_id FROM player_stats WHERE user_id=$1",[targetId]);if(q.rowCount)st={...st,...q.rows[0]};}else if(target?.stats)st={...st,...target.stats};
-      send(ws,{type:"profile_data",profile:{id:targetId,name,online:!!(target?.ws&&target.ws.readyState===WebSocket.OPEN),...st,equippedAchievement:st.equipped_achievement||target?.equippedAchievement||"",characterId:st.character_id||target?.characterId||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});return;
+      let recentMatches=[];if(pool){const h=await pool.query("SELECT opponent_name,result,my_score,opponent_score,played_at FROM match_history WHERE user_id=$1 ORDER BY played_at DESC LIMIT 20",[targetId]);recentMatches=h.rows.map(x=>({opponent:x.opponent_name,result:x.result,mine:x.my_score,theirs:x.opponent_score,date:new Date(x.played_at).toLocaleDateString("ja-JP")}));}
+      send(ws,{type:"profile_data",profile:{id:targetId,name,online:!!(target?.ws&&target.ws.readyState===WebSocket.OPEN),...st,recentMatches,equippedAchievement:st.equipped_achievement||target?.equippedAchievement||"",characterId:st.character_id||target?.characterId||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});return;
     }
     if (msg.type === "search_users") {
       if (!user) return;
