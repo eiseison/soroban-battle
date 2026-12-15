@@ -341,6 +341,9 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 
 
 #starterCharacterModal{display:none;position:fixed;inset:0;z-index:3000;background:#030914ed;align-items:center;justify-content:center;padding:18px;overflow:auto}#starterCharacterModal.show{display:flex}#starterCharacterBox{width:min(100%,760px);max-height:94dvh;overflow:auto;background:#101a2a;border:2px solid #3989e8;border-radius:22px;padding:22px;color:#edf4ff;text-align:center;box-shadow:0 20px 70px #000b}#starterCharacterGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.starter-choice{background:#0b1422;border:2px solid #244a7a;border-radius:14px;padding:8px;cursor:pointer;min-width:0}.starter-choice.selected{border-color:#70b5ff;background:#15365a;box-shadow:0 0 0 2px #3989e844}.starter-choice img{width:100%;max-width:110px;height:100px;object-fit:contain}.starter-choice span{display:block;font-weight:750;font-size:.88rem}.starter-choice small{color:#9aacc5}@media(max-width:480px){#starterCharacterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#starterCharacterBox{padding:16px}}
+
+/* 最近の対戦・称号/実績はプロフィール画面だけに表示 */
+#historyPanel,#achievementsPanel{display:none!important}
 </style>
 </head>
 <body>
