@@ -91,7 +91,7 @@ button.secondary:hover{background:#e1eafb}
   <div class="scorebox"><span>自分の得点</span><strong>0</strong></div>
   <div class="scorebox"><span>相手の得点</span><strong>0</strong></div>
  </div>
- <div class="question-wrap" id="questionWrap"><div id="modeLabel">初級</div><div id="question" aria-live="polite">相手の参加を待っています</div><button id="repeatReading" class="secondary" type="button">もう一度聞く</button></div>
+ <div class="question-wrap" id="questionWrap"><div id="modeLabel">初級</div><div id="question" aria-live="polite">相手の参加を待っています</div><button id="repeatReading" class="secondary" type="button">読み上げる</button><p id="speechStatus" class="note" aria-live="polite"></p></div>
  <div class="answer-row">
   <input id="answer" type="number" inputmode="numeric" placeholder="答えを入力" aria-label="答え" disabled>
   <button id="send" disabled>回答する</button>
@@ -104,7 +104,7 @@ button.secondary:hover{background:#e1eafb}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[];
+let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[], speechReady=false;
 let userId=localStorage.getItem("sorobanUserId")||"";
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
@@ -146,7 +146,7 @@ function connect(){
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=currentMode==="reading"?"読み上げを聞いて答えよう":m.question;$("question").classList.add("reveal");
-    if(currentMode==="reading" && Array.isArray(m.speechNumbers)){currentSpeechNumbers=m.speechNumbers;if(lastSpokenRound!==m.round){lastSpokenRound=m.round;speakReadingNumbers(currentSpeechNumbers);}}
+    if(currentMode==="reading" && Array.isArray(m.speechNumbers)){currentSpeechNumbers=m.speechNumbers;lastSpokenRound=m.round;$("repeatReading").textContent="読み上げる";$("speechStatus").textContent="ボタンを押すと数字を読み上げるよ。";}
     $("answer").value="";$("result").textContent="";$("result").className="";
     if(m.roundWinner!==null && m.roundWinner!==undefined){
      showFeedback(m.roundWinner===playerIndex?(currentMode==="intermediate"?"正解！！2ポイントゲット！":"正解！！1ポイントゲット！"):"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
@@ -193,10 +193,18 @@ $("send").onclick=submitAnswer;
 $("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submitAnswer();});
 function submitAnswer(){if(canAnswer&&socket?.readyState===1&&$("answer").value.trim()!==""){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));setAnswerEnabled(false);setStatus("回答を送信したよ。相手の回答を待っています。",true);}}
 function speakReadingNumbers(numbers){
- if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){ $("question").textContent="このブラウザでは音声読み上げが使えないよ"; return; }
+ if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){
+  $("speechStatus").textContent="このブラウザは音声読み上げに対応していないみたい。";
+  $("question").textContent="音声が使えないため、数字を表示します";
+  $("question").textContent=numbers.join(" ＋ ");
+  return;
+ }
  window.speechSynthesis.cancel();
  const utterance=new SpeechSynthesisUtterance(numbers.map(n=>String(n)).join("、 "));
- utterance.lang="ja-JP";utterance.rate=0.82;utterance.pitch=1;
+ utterance.lang="ja-JP";utterance.rate=0.78;utterance.pitch=1;
+ utterance.onstart=()=>{$("speechStatus").textContent="読み上げ中…";};
+ utterance.onend=()=>{$("speechStatus").textContent="読み上げ終了。もう一度聞くときはボタンを押してね。";};
+ utterance.onerror=()=>{$("speechStatus").textContent="音声を再生できなかったよ。もう一度ボタンを押してね。";};
  window.speechSynthesis.speak(utterance);
 }
 $("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
