@@ -89,7 +89,7 @@ button.secondary:hover{background:#e1eafb}
   <button id="send" disabled>回答する</button>
  </div>
  <p id="result" aria-live="polite"></p>
- <p class="note">相手と自分の両方が回答すると、次の問題に進みます。</p>
+ <p class="note">先に正解した人が1点！間違えても、正解が出るまでは何度でも挑戦できるよ。</p>
 </section>
 <section class="panel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
 <section class="panel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
@@ -118,6 +118,7 @@ function connect(){
   if(m.type==="friends"){renderFriends(m);return;}
   if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
   if(m.type==="notice"){setStatus(m.message,true);return;}
+  if(m.type==="answer_result" && !m.correct){$("answer").value="";$("result").textContent=m.message||"不正解！もう一度！";setAnswerEnabled(true);return;}
   if(m.type==="friend_request_received"){setStatus(m.message||"フレンド申請が届いたよ",true);return;}
   if(m.type==="game_invite"){showInvite(m);return;}
   if(m.type==="session_replaced"){setStatus("同じアカウントが別の画面で接続しました。");return;}
@@ -136,7 +137,13 @@ function connect(){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
     $("answer").value="";$("result").textContent="";
-    setAnswerEnabled(!(m.answered||[])[playerIndex]);
+    if(m.roundWinner!==null && m.roundWinner!==undefined){
+     $("result").textContent=m.roundWinner===playerIndex?"正解！先取ポイント獲得！":"相手が先に正解！";
+     setAnswerEnabled(false);
+    }else{
+     $("result").textContent="早押し勝負！先に正解した人が1点！";
+     setAnswerEnabled(true);
+    }
    }else setAnswerEnabled(false);
   }
   if(m.type==="finished"){
