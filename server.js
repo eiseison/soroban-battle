@@ -148,6 +148,14 @@ wss.on("connection", ws => {
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg !== "object") return;
     try {
+    if (msg.type === "update_name") {
+      if (!user) return;
+      user.name = cleanName(msg.name);
+      if (pool) await pool.query("UPDATE players SET name=$2 WHERE id=$1", [user.id, user.name]);
+      send(ws, {type:"name_updated", name:user.name});
+      refreshFriends(user);
+      return;
+    }
     if (msg.type === "register") {
       const id = String(msg.userId || "").slice(0, 80) || crypto.randomUUID();
       if (pool) await pool.query("INSERT INTO players (id,name) VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name", [id, cleanName(msg.name)]);
