@@ -90,13 +90,14 @@ button.secondary:hover{background:#e1eafb}
  <p id="result" aria-live="polite"></p>
  <p class="note">相手と自分の両方が回答すると、次の問題に進みます。</p>
 </section>
+<section class="panel"><p class="section-title">最近の対戦</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
 <script>
-let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0];
-const savedName=localStorage.getItem("sorobanPlayerName")||"";
+const $=id=>document.getElementById(id);
+let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;
+const savedName=localStorage.getItem("sorobanPlayerName")||"";\nlet history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");\nfunction renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});}\nrenderHistory();
 $("playerName").value=savedName;
 function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
-const $=id=>document.getElementById(id);
 function setStatus(message,connected=false){$("statusText").textContent=message;$("status").classList.toggle("connected",connected);}
 function connect(){
  const proto=location.protocol==="https:"?"wss:":"ws:";
@@ -125,8 +126,9 @@ function connect(){
    }else setAnswerEnabled(false);
   }
   if(m.type==="finished"){
-   const message=m.winner===-1?"引き分け！":m.winner===playerIndex?"あなたの勝ち！":"あなたの負け！";
+   const message=m.winner===-1?"引き分け！":m.winner===playerIndex?`${m.names?.[playerIndex]||"あなた"} の勝ち！`:`${m.names?.[1-playerIndex]||"相手"} の勝ち！`;
    $("result").textContent=message;$("question").textContent="対戦終了";setAnswerEnabled(false);
+   if(!savedResult){const result=m.winner===-1?"draw":m.winner===playerIndex?"win":"loss";history.unshift({date:new Date().toLocaleDateString("ja-JP"),opponent:m.names?.[1-playerIndex]||"相手",result,mine:m.scores?.[playerIndex]??0,theirs:m.scores?.[1-playerIndex]??0});history=history.slice(0,20);localStorage.setItem("sorobanMatchHistory",JSON.stringify(history));renderHistory();savedResult=true;}
   }
   if(m.type==="error")setStatus(m.message);
   if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
@@ -137,8 +139,8 @@ function updateScore(id,value,boxId,oldValue){
  if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
 }
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
-$("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";socket.send(JSON.stringify({type:"create",name:playerName()}));}};
-$("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
+$("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"create",name:playerName()}));}};
+$("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
 $("send").onclick=submitAnswer;
 $("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submitAnswer();});
 function submitAnswer(){if(canAnswer&&socket?.readyState===1&&$("answer").value.trim()!==""){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));setAnswerEnabled(false);setStatus("回答を送信したよ。相手の回答を待っています。",true);}}
