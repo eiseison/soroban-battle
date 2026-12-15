@@ -341,7 +341,7 @@ wss.on("connection", ws => {
       }
       leaveRoom(ws);
       let code;
-      do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
+      do { code = String(Math.floor(Math.random() * 99) + 1); } while (rooms.has(code));
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
       const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
@@ -354,7 +354,7 @@ wss.on("connection", ws => {
     if (msg.type === "create") {
       leaveRoom(ws);
       let code;
-      do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
+      do { code = String(Math.floor(Math.random() * 99) + 1); } while (rooms.has(code));
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
       const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
