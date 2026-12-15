@@ -9,12 +9,19 @@
 :root{color-scheme:light;--ink:#17243b;--muted:#718096;--line:#e5eaf1;--blue:#315fca;--blue-dark:#244da9;--pale:#edf3ff;--green:#16845b}
 *{box-sizing:border-box}
 body{margin:0;padding:28px 16px 48px;background:#f7f9fc;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-main{width:min(100%,720px);margin:0 auto}
+main{width:min(100%,1180px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"header header" "room room" "game solo" "game friends" "achievements history";gap:16px;align-items:start}
+header{grid-area:header}
+#roomPanel{grid-area:room}
+#gamePanel{grid-area:game}
+#soloPanel{grid-area:solo}
+#friendsPanel{grid-area:friends}
+#achievementsPanel{grid-area:achievements}
+#historyPanel{grid-area:history}
 header{text-align:center;margin:8px 0 24px}
 .logo{display:inline-grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#eaf0ff;color:var(--blue);font-size:25px}
 h1{font-size:clamp(1.5rem,4vw,2rem);margin:12px 0 5px;letter-spacing:.02em}
 .lead{color:var(--muted);margin:0;font-size:.95rem}
-.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 28px #1c31500a;margin-bottom:16px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 28px #1c31500a;margin-bottom:0;min-width:0}
 #status{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f5f7fb;border-radius:12px;color:#526178;font-size:.92rem}
 .dot{width:8px;height:8px;border-radius:50%;background:#9aa8bb;flex:none}
 #status.connected .dot{background:#24a477}
@@ -71,6 +78,7 @@ button.secondary:hover{background:#e1eafb}
 #soloAnswerRow{display:flex;gap:9px}
 #soloAnswer{flex:1;width:100%;font-size:1.1rem}
 #soloRestart{display:none;margin:12px auto 0}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "room" "game" "solo" "friends" "achievements" "history"}}
 @media(max-width:480px){.solo-actions{grid-template-columns:1fr}.solo-hud{gap:6px}.solo-stat{padding:9px 4px}}
 
 @media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
@@ -84,7 +92,7 @@ button.secondary:hover{background:#e1eafb}
  <h1>そろばんバトル</h1>
  <p class="lead">最大3人で同じ問題に挑戦。全10問で勝負しよう。</p>
 </header>
-<section class="panel">
+<section class="panel" id="roomPanel">
  <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
  <p class="section-title" style="margin-top:20px">プレイヤー名</p>
  <div class="row"><input id="playerName" maxlength="16" autocomplete="nickname" placeholder="プレイヤー名（16文字まで）" aria-label="プレイヤー名"></div>
@@ -130,7 +138,7 @@ button.secondary:hover{background:#e1eafb}
  <button id="soloRestart" type="button" class="secondary">もう一度遊ぶ</button>
 </section>
 <section class="panel" id="friendsPanel"><p class="section-title">フレンド</p><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><p class="section-title" style="margin-top:18px">フレンド一覧</p><ul id="friendList" style="padding-left:20px;color:#526178"><li>まだフレンドはいません。</li></ul><div id="incomingRequests"></div><div id="inviteNotice" aria-live="polite"></div></section>
-<section class="panel game">
+<section class="panel game" id="gamePanel">
  <div class="game-top"><span>対戦状況</span><strong id="round">0 / 10 問</strong></div>
  <div class="progress" aria-hidden="true"><div id="progressbar"></div></div>
  <div class="scores" id="scores">
@@ -145,8 +153,8 @@ button.secondary:hover{background:#e1eafb}
  <p id="result" aria-live="polite"></p>
  <p class="note">初級・読み上げ算は1点、中級は2点！間違えても正解が出るまでは何度でも挑戦できるよ。</p>
 </section>
-<section class="panel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
-<section class="panel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
+<section class="panel" id="achievementsPanel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
+<section class="panel" id="historyPanel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
