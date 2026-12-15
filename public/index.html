@@ -57,6 +57,21 @@ button.secondary:hover{background:#e1eafb}
 #send{min-width:112px}
 #result{text-align:center;font-weight:800;font-size:1.12rem;margin:14px 0 0;min-height:1.7em;color:var(--blue);transition:color .2s}#result.feedback{animation:feedbackPop .32s ease}#result.good{color:#16845b}#result.bad{color:#d14b55}@keyframes feedbackPop{0%{opacity:.35;transform:scale(.92)}65%{opacity:1;transform:scale(1.06)}100%{transform:scale(1)}}
 .note{color:var(--muted);font-size:.82rem;text-align:center;margin:13px 0 0}
+
+.solo-card{border:1px solid #dce5f5;background:#fff}
+.solo-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.solo-actions button{min-height:52px}
+.solo-hud{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+.solo-stat{background:#f5f7fb;border-radius:12px;padding:12px;text-align:center}
+.solo-stat span{display:block;color:var(--muted);font-size:.8rem}
+.solo-stat strong{display:block;font-size:1.55rem;font-variant-numeric:tabular-nums}
+#soloQuestion{font-size:clamp(1.8rem,6vw,2.5rem);font-weight:800;text-align:center;padding:18px 8px;background:#fff3e4;border:1px solid #ffd29b;border-radius:14px;margin:12px 0}
+#soloStatus{text-align:center;min-height:1.6em;font-weight:750;color:var(--blue)}
+#soloAnswerRow{display:flex;gap:9px}
+#soloAnswer{flex:1;width:100%;font-size:1.1rem}
+#soloRestart{display:none;margin:12px auto 0}
+@media(max-width:480px){.solo-actions{grid-template-columns:1fr}.solo-hud{gap:6px}.solo-stat{padding:9px 4px}}
+
 @media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
@@ -82,6 +97,26 @@ button.secondary:hover{background:#e1eafb}
   <button id="join" class="secondary">参加する</button>
  </div>
  <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
+</section>
+<section class="panel solo-card" id="soloPanel">
+ <p class="section-title">1人用トレーニング</p>
+ <p class="note" style="text-align:left;margin:0 0 12px">中級の計算問題に挑戦！オンライン対戦とは別に遊べるよ。</p>
+ <div class="solo-actions">
+  <button id="startMarathon" type="button">🏃 マラソン（ミス3回で終了）</button>
+  <button id="startTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
+ </div>
+ <div class="solo-hud">
+  <div class="solo-stat"><span id="soloMainLabel">スコア</span><strong id="soloScore">0</strong></div>
+  <div class="solo-stat"><span>ミス</span><strong id="soloMistakes">0 / 3</strong></div>
+  <div class="solo-stat"><span>残り時間</span><strong id="soloTime">--</strong></div>
+ </div>
+ <div id="soloQuestion">モードを選んでスタート！</div>
+ <div id="soloAnswerRow">
+  <input id="soloAnswer" type="number" inputmode="numeric" placeholder="答えを入力" aria-label="1人用の答え" disabled>
+  <button id="soloSubmit" type="button" disabled>回答する</button>
+ </div>
+ <p id="soloStatus" aria-live="polite">正解を重ねてハイスコアを目指そう！</p>
+ <button id="soloRestart" type="button" class="secondary">もう一度遊ぶ</button>
 </section>
 <section class="panel" id="friendsPanel"><p class="section-title">フレンド</p><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><p class="section-title" style="margin-top:18px">フレンド一覧</p><ul id="friendList" style="padding-left:20px;color:#526178"><li>まだフレンドはいません。</li></ul><div id="incomingRequests"></div><div id="inviteNotice" aria-live="polite"></div></section>
 <section class="panel game">
@@ -210,6 +245,73 @@ function speakReadingNumbers(numbers){
  window.speechSynthesis.speak(utterance);
 }
 $("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
+
+let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloTimer=null,soloAnswer=null,soloRunning=false;
+function makeSoloQuestion(){
+ const a=Math.floor(Math.random()*800)+100;
+ const b=Math.floor(Math.random()*800)+100;
+ const c=Math.floor(Math.random()*90)+10;
+ const subtract=Math.random()<0.5;
+ soloAnswer=subtract?a+b-c:a+b+c;
+ $("soloQuestion").textContent=subtract?`${a} + ${b} - ${c} = ?`:`${a} + ${b} + ${c} = ?`;
+ $("soloAnswer").value="";
+ $("soloAnswer").disabled=false;
+ $("soloSubmit").disabled=false;
+ $("soloAnswer").focus();
+}
+function updateSoloHud(){
+ $("soloScore").textContent=soloScore;
+ $("soloMistakes").textContent=soloMistakes+" / 3";
+ $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":"--";
+}
+function endSoloGame(message){
+ soloRunning=false;
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
+ $("soloQuestion").textContent=message;
+ $("soloStatus").textContent=soloMode==="marathon"?`ゲームオーバー！正解 ${soloScore} 問！`:`タイムアップ！正解 ${soloScore} 問！`;
+ $("soloRestart").style.display="block";
+ updateSoloHud();
+}
+function startSoloGame(mode){
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ soloMode=mode;soloScore=0;soloMistakes=0;soloSeconds=60;soloRunning=true;
+ $("soloMainLabel").textContent="正解数";
+ $("soloStatus").textContent=mode==="marathon"?"3回ミスする前に記録を伸ばそう！":"間違えると残り時間が5秒減るよ！";
+ $("soloRestart").style.display="none";
+ $("soloAnswer").disabled=false;$("soloSubmit").disabled=false;
+ updateSoloHud();makeSoloQuestion();
+ if(mode==="time"){
+  soloTimer=setInterval(()=>{
+   if(!soloRunning)return;
+   soloSeconds=Math.max(0,soloSeconds-1);updateSoloHud();
+   if(soloSeconds<=0)endSoloGame("時間切れ！");
+  },1000);
+ }
+}
+function submitSoloAnswer(){
+ if(!soloRunning||$("soloAnswer").value.trim()==="")return;
+ const value=Number($("soloAnswer").value);
+ if(value===soloAnswer){
+  soloScore++;
+  $("soloStatus").textContent="正解！！ +1";
+  updateSoloHud();makeSoloQuestion();
+ }else{
+  soloMistakes++;
+  if(soloMode==="time")soloSeconds=Math.max(0,soloSeconds-5);
+  updateSoloHud();
+  $("soloStatus").textContent=soloMode==="marathon"?"不正解！ミス "+soloMistakes+" 回目。":"不正解！5秒マイナス！";
+  if(soloMode==="marathon"&&soloMistakes>=3){endSoloGame("ゲームオーバー！");return;}
+  if(soloMode==="time"&&soloSeconds<=0){endSoloGame("時間切れ！");return;}
+  $("soloAnswer").value="";$("soloAnswer").focus();
+ }
+}
+$("startMarathon").onclick=()=>startSoloGame("marathon");
+$("startTimeAttack").onclick=()=>startSoloGame("time");
+$("soloSubmit").onclick=submitSoloAnswer;
+$("soloAnswer").addEventListener("keydown",e=>{if(e.key==="Enter")submitSoloAnswer();});
+$("soloRestart").onclick=()=>startSoloGame(soloMode||"marathon");
+
 connect();
 </script>
 </body>
