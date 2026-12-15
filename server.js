@@ -308,6 +308,17 @@ wss.on("connection", ws => {
       const marathon=Math.max(0,Math.min(100000,Number(msg.marathonBest)||0));const time=Math.max(0,Math.min(100000,Number(msg.timeBest)||0));
       await pool.query("INSERT INTO player_stats (user_id,marathon_best,time_best) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET marathon_best=GREATEST(player_stats.marathon_best,EXCLUDED.marathon_best),time_best=GREATEST(player_stats.time_best,EXCLUDED.time_best)",[user.id,marathon,time]);return;
     }
+    if (msg.type === "my_profile_request") {
+      if (!user) return;
+      let name=user.name;
+      let st={matches:0,wins:0,losses:0,draws:0,marathon_best:0,time_best:0,tournament_wins:0};
+      if(pool){
+        const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins FROM player_stats WHERE user_id=$1",[user.id]);
+        if(q.rowCount)st={...st,...q.rows[0]};
+      }
+      send(ws,{type:"my_profile_data",profile:{id:user.id,name,...st,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:profileAchievements(st)}});
+      return;
+    }
     if (msg.type === "profile_request") {
       if (!user) return;const targetId=String(msg.targetId||"").slice(0,80);
       if(targetId===user.id || !user.friends.has(targetId)){send(ws,{type:"notice",message:"フレンドのプロフィールだけ見られるよ。"});return;}
