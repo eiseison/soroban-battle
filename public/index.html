@@ -50,7 +50,7 @@ header{grid-area:header;position:relative}
 .character-choice{border:2px solid #e5eaf1;border-radius:14px;padding:7px;background:#fff;cursor:pointer;min-width:0}
 .character-choice.selected{border-color:#3978dc;background:#edf4ff;box-shadow:0 0 0 2px #3978dc22}
 .character-choice img{display:block;width:100%;max-width:108px;height:108px;object-fit:contain;margin:auto}
-.character-choice span{display:none}
+.character-choice span{display:block;margin:5px 0 2px;text-align:center;font-size:.9rem;font-weight:750;color:#263750;line-height:1.3}
 .character-choice{min-height:126px;display:grid;place-items:center}
 .solo-profile{display:flex;align-items:center;gap:12px;padding:10px 14px;margin:0 0 12px;background:#f3f6fb;border:1px solid #e3eaf4;border-radius:14px}
 .solo-profile img{width:64px;height:64px;object-fit:contain}
@@ -370,7 +370,7 @@ function renderMyProfile(p){
  const charPreview=document.createElement("img");charPreview.className="profile-character";charPreview.alt="選択中のキャラクター";charPreview.src="/characters/character-"+(p.characterId||1)+".svg";charSection.appendChild(charPreview);
  const charNames=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];
  const picker=document.createElement("div");picker.className="character-picker";
- charNames.forEach((n,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="character-choice"+((p.characterId||1)===i+1?" selected":"");btn.setAttribute("aria-label",n);const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=n;btn.title=n;btn.append(img);btn.onclick=()=>{selectedCharacterId=i+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:i+1}));};picker.appendChild(btn);});
+ charNames.forEach((n,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="character-choice"+((p.characterId||1)===i+1?" selected":"");btn.setAttribute("aria-label",n);const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=n;btn.title=n;const label=document.createElement("span");label.textContent=n;btn.append(img,label);btn.onclick=()=>{selectedCharacterId=i+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:i+1}));};picker.appendChild(btn);});
  charSection.appendChild(picker);root.appendChild(charSection);
  const grid=document.createElement("div");grid.className="profile-grid";
  [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",Math.max(p.marathon_best||0,soloBest.marathon||0)+"問"],["タイムアタック最高",Math.max(p.time_best||0,soloBest.time||0)+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});root.appendChild(grid);
