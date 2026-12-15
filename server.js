@@ -67,7 +67,19 @@ async function sendFriends(user) {
   const incoming = [...user.incoming].map(id => users.get(id)).filter(Boolean).map(publicUser);
   send(user.ws, {type:'friends', friends, incoming});
 }
-function makeQuestion() {
+function makeQuestion(mode = "beginner") {
+  if (mode === "intermediate") {
+    const a = Math.floor(Math.random() * 800) + 100;
+    const b = Math.floor(Math.random() * 800) + 100;
+    const c = Math.floor(Math.random() * 90) + 10;
+    const subtract = Math.random() < 0.5;
+    const answer = subtract ? a + b - c : a + b + c;
+    return { text: subtract ? `${a} + ${b} - ${c}` : `${a} + ${b} + ${c}`, answer };
+  }
+  if (mode === "reading") {
+    const numbers = Array.from({length: 5}, () => Math.floor(Math.random() * 90) + 10);
+    return { text: "読み上げ算を聞いて答えよう", answer: numbers.reduce((sum, n) => sum + n, 0), speechNumbers: numbers };
+  }
   const a = Math.floor(Math.random() * 90) + 10;
   const b = Math.floor(Math.random() * 90) + 10;
   const c = Math.floor(Math.random() * 9) + 1;
@@ -85,6 +97,8 @@ function publicRoom(room) {
     totalRounds: rounds,
     overtime: !!room.overtime,
     deuceStarted: !!room.deuceStarted,
+    mode: room.mode || "beginner",
+    speechNumbers: room.question?.speechNumbers || null,
     question: room.question ? room.question.text : null,
     status: room.status
   };
@@ -96,7 +110,7 @@ function broadcast(room) {
 function startRound(room) {
   room.round++;
   room.deuceStarted = room.round === rounds + 1 && !!room.overtime;
-  room.question = makeQuestion();
+  room.question = makeQuestion(room.mode);
   room.answered = new Set();
   room.roundWinner = null;
   room.status = "playing";
@@ -254,7 +268,8 @@ wss.on("connection", ws => {
       leaveRoom(ws);
       let code;
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
-      const room = {code, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
+      const mode = ["beginner","intermediate","reading"].includes(msg.mode) ? msg.mode : "beginner";
+      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
       send(ws, {type:"joined", code, playerIndex:0}); broadcast(room);
     } else if (msg.type === "join") {
@@ -281,7 +296,8 @@ wss.on("connection", ws => {
       }
       // The first correct answer wins the round; the first message processed by the server gets the point.
       room.roundWinner = idx;
-      room.players[idx].score++;
+      const points = room.mode === "intermediate" ? 2 : 1;
+      room.players[idx].score += points;
       room.answered = new Set(room.players.map((_, i) => i));
       broadcast(room);
       const sortedScores = room.players.map(p => p.score).sort((a, b) => b - a);
