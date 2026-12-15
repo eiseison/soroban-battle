@@ -45,7 +45,13 @@ header{grid-area:header;position:relative}
 #battleIntroInner{width:min(100%,760px);text-align:center}
 #battleIntroCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:24px 0}
 .intro-player{background:#ffffff18;border:1px solid #ffffff45;border-radius:18px;padding:20px 12px;animation:introPop .45s ease both}
-.intro-avatar{font-size:clamp(3.2rem,10vw,5.5rem);line-height:1.3;filter:drop-shadow(0 5px 8px #0004)}
+.intro-avatar{width:clamp(100px,18vw,150px);height:clamp(100px,18vw,150px);object-fit:contain;display:block;margin:0 auto 8px;filter:drop-shadow(0 5px 8px #0004)}
+.character-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.character-choice{border:2px solid #e5eaf1;border-radius:14px;padding:7px;background:#fff;cursor:pointer;min-width:0}
+.character-choice.selected{border-color:#3978dc;background:#edf4ff;box-shadow:0 0 0 2px #3978dc22}
+.character-choice img{display:block;width:100%;max-width:82px;margin:auto}
+.character-choice span{display:block;font-size:.72rem;text-align:center;color:#526178;margin-top:3px}
+.profile-character{width:104px;height:104px;object-fit:contain;display:block;margin:8px auto}
 .intro-name{font-size:1.2rem;font-weight:800;overflow-wrap:anywhere;margin-top:7px}
 .intro-achievement{display:inline-block;margin-top:8px;padding:6px 10px;border-radius:999px;background:#fff;color:#244da9;font-size:.82rem;font-weight:800}
 #battleIntroVs{font-size:clamp(2rem,7vw,3.4rem);font-weight:1000;letter-spacing:.12em;text-shadow:0 4px 12px #0005}
@@ -277,6 +283,7 @@ function connect(){
   if(m.type==="profile_data"){renderFriendProfile(m.profile);return;}
   if(m.type==="my_profile_data"){renderMyProfile(m.profile);return;}
   if(m.type==="achievement_equipped"){setStatus("プロフィールに実績を装備したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
+  if(m.type==="character_equipped"){setStatus("キャラクターを変更したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
   if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
   if(m.type==="notice"){setStatus(m.message,true);return;}
   if(m.type==="answer_result" && !m.correct){$("answer").value="";showFeedback(m.message||"ざんねん！不正解。もう一度！","bad");setAnswerEnabled(true);return;}
@@ -338,9 +345,8 @@ function connect(){
 }
 function showBattleIntro(cards){
  const root=$("battleIntro"),list=$("battleIntroCards");list.innerHTML="";
- const faces=["🦊","🐼","🐯"];
- const names={first_match:"初対戦",first_win:"初勝利",five_wins:"勝利コレクター",ten_matches:"バトル好き",marathon_20:"マラソンランナー",time_30:"スピードスター",tournament_champ:"大会チャンピオン"};
- cards.slice(0,3).forEach((p,i)=>{const card=document.createElement("div");card.className="intro-player";const avatar=document.createElement("div");avatar.className="intro-avatar";avatar.textContent=faces[i%faces.length];const name=document.createElement("div");name.className="intro-name";name.textContent=p.name||"プレイヤー";card.append(avatar,name);const id=p.achievement||"";if(id&&names[id]){const badge=document.createElement("div");badge.className="intro-achievement";badge.textContent="🏅 "+names[id];card.appendChild(badge);}list.appendChild(card);});
+ const names={first_match:"初対戦",first_win:"初勝利",five_wins:"勝利コレクター",ten_matches:"バトル好き",marathon_20:"マラソンランナー",time_30:"スピードスター",tournament_champ:"チャンピオン"};
+ cards.slice(0,3).forEach((p,i)=>{const card=document.createElement("div");card.className="intro-player";const avatar=document.createElement("img");avatar.className="intro-avatar";avatar.src="/characters/character-"+Math.max(1,Math.min(8,Number(p.characterId)||1))+".svg";avatar.alt="キャラクター";const name=document.createElement("div");name.className="intro-name";name.textContent=p.name||"プレイヤー";card.append(avatar,name);const id=p.achievement||"";if(id&&names[id]){const badge=document.createElement("div");badge.className="intro-achievement";badge.textContent="🏅 "+names[id];card.appendChild(badge);}list.appendChild(card);});
  $("battleIntroVs").textContent=cards.length===2?"VS":"BATTLE";
  $("battleIntroHint").textContent="プレイヤー紹介";
  root.classList.add("show");
@@ -350,6 +356,12 @@ function renderMyProfile(p){
  const root=$("myProfileContent");root.innerHTML="";
  const heading=document.createElement("h2");heading.textContent="👤 "+(p.name||playerName())+" のプロフィール";heading.style.marginTop="0";root.appendChild(heading);
  const title=document.createElement("p");title.className="note";title.textContent="称号："+p.title;root.appendChild(title);
+ const charSection=document.createElement("section");charSection.className="profile-section";const ch=document.createElement("h3");ch.textContent="🎭 マイキャラクター";ch.style.margin="0 0 6px";charSection.appendChild(ch);
+ const charPreview=document.createElement("img");charPreview.className="profile-character";charPreview.alt="選択中のキャラクター";charPreview.src="/characters/character-"+(p.characterId||1)+".svg";charSection.appendChild(charPreview);
+ const charNames=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];
+ const picker=document.createElement("div");picker.className="character-picker";
+ charNames.forEach((n,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="character-choice"+((p.characterId||1)===i+1?" selected":"");btn.setAttribute("aria-label",n);const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=n;const label=document.createElement("span");label.textContent=n;btn.append(img,label);btn.onclick=()=>socket?.readyState===1&&socket.send(JSON.stringify({type:"equip_character",characterId:i+1}));picker.appendChild(btn);});
+ charSection.appendChild(picker);root.appendChild(charSection);
  const grid=document.createElement("div");grid.className="profile-grid";
  [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",Math.max(p.marathon_best||0,soloBest.marathon||0)+"問"],["タイムアタック最高",Math.max(p.time_best||0,soloBest.time||0)+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});root.appendChild(grid);
  const ach=document.createElement("section");ach.className="profile-section";const ah=document.createElement("h3");ah.textContent="🏅 実績リスト";ah.style.margin="0 0 5px";ach.appendChild(ah);
@@ -385,6 +397,7 @@ function renderSearchResults(results){const list=$("searchResults");list.innerHT
 function renderFriendProfile(p){
  const panel=$("friendProfile"),content=$("friendProfileContent");panel.style.display="block";content.innerHTML="";
  const name=document.createElement("h3");name.style.margin="10px 0 2px";name.textContent=p.name;content.appendChild(name);
+ const avatar=document.createElement("img");avatar.className="profile-character";avatar.src="/characters/character-"+(p.characterId||1)+".svg";avatar.alt="フレンドのキャラクター";content.appendChild(avatar);
  const meta=document.createElement("p");meta.className="note";meta.style.textAlign="left";const eq=(p.achievements||[]).find(a=>a.id===p.equippedAchievement);meta.textContent=(p.online?"🟢 オンライン":"⚪ オフライン")+" ・ "+p.title+(eq?" ・ 🏅 "+eq.name:"");content.appendChild(meta);
  const grid=document.createElement("div");grid.className="profile-grid";
  [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",p.marathon_best+"問"],["タイムアタック最高",p.time_best+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});content.appendChild(grid);
