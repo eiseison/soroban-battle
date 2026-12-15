@@ -168,7 +168,7 @@ function finishBattle(room) {
 }
 function startRound(room) {
   room.round++;
-  room.deuceStarted = room.round === rounds + 1 && !!room.overtime;
+  room.deuceStarted = room.round === (room.totalRounds || rounds) + 1 && !!room.overtime;
   room.question = makeQuestion(room.mode);
   room.answered = new Set();
   room.roundWinner = null;
