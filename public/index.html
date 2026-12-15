@@ -14,7 +14,11 @@ header{grid-area:header}
 #roomPanel{grid-area:room}
 #gamePanel{grid-area:game}
 #soloPanel{grid-area:solo}
-#friendsPanel{grid-area:friends}
+#friendsPanel{grid-area:friends;display:none}
+#friendsPanel.friend-view-open{display:block;position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;max-width:none;margin:0;border:0;border-radius:0;padding:76px 18px 28px;overflow-y:auto;box-shadow:none;background:#f7f9fc}
+#closeFriends{position:fixed;top:12px;left:12px;z-index:1001;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:25px;line-height:1;background:#edf2fb;color:#294b88;box-shadow:0 2px 10px #1c315018}
+#closeFriends:hover{background:#e1eafb}
+#openFriends{width:100%;min-height:50px;margin-top:14px}
 #achievementsPanel{grid-area:achievements}
 #historyPanel{grid-area:history}
 header{text-align:center;margin:8px 0 24px}
@@ -147,6 +151,7 @@ button.secondary:hover{background:#e1eafb}
   <button id="join" class="secondary">参加する</button>
  </div>
  <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
+ <button id="openFriends" type="button" class="secondary">👥 フレンドを見る</button>
 </section>
 <section class="panel solo-card" id="soloPanel">
  <p class="section-title">1人用トレーニング</p>
@@ -175,7 +180,7 @@ button.secondary:hover{background:#e1eafb}
  <p id="soloStatus" aria-live="polite">正解を重ねてハイスコアを目指そう！</p>
  <button id="soloRestart" type="button" class="secondary">もう一度遊ぶ</button>
 </section>
-<section class="panel" id="friendsPanel"><p class="section-title">フレンド</p><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><div style="margin-top:18px;padding:14px;border:1px solid #dce5f5;border-radius:13px;background:#f8faff">
+<section class="panel" id="friendsPanel"><button id="closeFriends" type="button" aria-label="ホーム画面に戻る" title="ホーム画面に戻る">×</button><h2 style="margin:0 0 8px;text-align:center;font-size:1.35rem">フレンド</h2><p class="section-title"><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><div style="margin-top:18px;padding:14px;border:1px solid #dce5f5;border-radius:13px;background:#f8faff">
  <p class="section-title" style="margin:0 0 8px">🏆 大会を主催する（最大16人）</p>
  <p class="note" style="text-align:left;margin:0 0 9px">招待したいオンラインのフレンドにチェック。主催者も参加するよ。</p>
  <label style="display:block;font-size:.86rem;margin-bottom:8px">大会の問題
@@ -290,6 +295,19 @@ function connect(){
   if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
  };
 }
+function openFriendsView(){
+ $("friendsPanel").classList.add("friend-view-open");
+ document.body.style.overflow="hidden";
+ $("closeFriends").focus();
+}
+function closeFriendsView(){
+ $("friendsPanel").classList.remove("friend-view-open");
+ document.body.style.overflow="";
+ $("openFriends").focus();
+}
+$("openFriends").addEventListener("click",openFriendsView);
+$("closeFriends").addEventListener("click",closeFriendsView);
+document.addEventListener("keydown",e=>{if(e.key==="Escape" && $("friendsPanel").classList.contains("friend-view-open"))closeFriendsView();});
 function renderSearchResults(results){const list=$("searchResults");list.innerHTML="";if(!results.length){list.textContent="見つからなかったよ。相手も一度サイトを開いているか確認してね。";return;}results.forEach(person=>{const li=document.createElement("li");const label=document.createElement("span");label.textContent=person.name+"（"+(person.online?"オンライン":"オフライン")+"） ";li.appendChild(label);const button=document.createElement("button");button.className="secondary";button.style.minHeight="34px";button.textContent=person.isFriend?"フレンド":person.pending?"申請中":"フレンド申請";button.disabled=person.isFriend||person.pending;button.onclick=()=>socket.send(JSON.stringify({type:"friend_request",targetId:person.id}));li.appendChild(button);list.appendChild(li);});}
 function renderFriends(data){
  const list=$("friendList"), tournamentList=$("tournamentFriendList");
