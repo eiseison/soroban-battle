@@ -104,9 +104,9 @@ function startRound(room) {
 }
 function finishRoom(room) {
   room.status = "finished";
-  const winner = room.players.length < 2 ? -1 :
-    room.players[0].score === room.players[1].score ? -1 :
-    room.players[0].score > room.players[1].score ? 0 : 1;
+  const highest = Math.max(...room.players.map(p => p.score));
+  const leaders = room.players.map((p, i) => p.score === highest ? i : -1).filter(i => i >= 0);
+  const winner = leaders.length === 1 ? leaders[0] : -1;
   room.players.forEach(p => send(p.ws, {
     type:"finished", names:room.players.map(x => x.name),
     scores:room.players.map(x => x.score), winner
@@ -225,8 +225,9 @@ wss.on("connection", ws => {
       if (!user) return;
       const target = users.get(String(msg.targetId || ""));
       const room = ws.roomCode && rooms.get(ws.roomCode);
-      if (!target || !user.friends.has(target.id) || !target.ws || !room || room.players.length !== 1 || room.status !== "waiting") {
-        send(ws, {type:"notice", message:"先にルームを作ってね。相手がオンラインかも確認してね。"}); return;
+      const canJoinRoundOne = room && room.status === "playing" && room.round === 1 && room.roundWinner == null;
+      if (!target || !user.friends.has(target.id) || !target.ws || !room || room.players.length >= 3 || !(room.status === "waiting" || canJoinRoundOne)) {
+        send(ws, {type:"notice", message:"参加できるルームがないか、ルームが満員です。"}); return;
       }
       send(target.ws, {type:"game_invite", fromId:user.id, fromName:user.name, code:room.code});
       send(ws, {type:"notice", message:`${target.name}さんに対戦招待を送りました！`});
@@ -235,14 +236,18 @@ wss.on("connection", ws => {
     if (msg.type === "accept_invite") {
       if (!user) return;
       const room = rooms.get(String(msg.code || ""));
-      if (!room || room.players.length >= 2 || room.status !== "waiting") {
+      const canJoinRoundOne = room && room.status === "playing" && room.round === 1 && room.roundWinner == null;
+      if (!room || room.players.length >= 3 || !(room.status === "waiting" || canJoinRoundOne)) {
         send(ws, {type:"notice", message:"この招待ルームはもう参加できません。"}); return;
       }
       leaveRoom(ws);
+      const playerIndex = room.players.length;
       room.players.push({ws, name:user.name, score:0});
       ws.roomCode = room.code;
-      send(ws, {type:"joined", code:room.code, playerIndex:1});
-      startRound(room); return;
+      send(ws, {type:"joined", code:room.code, playerIndex});
+      if (room.status === "waiting" && room.players.length >= 2) startRound(room);
+      else broadcast(room);
+      return;
     }
 
     if (msg.type === "create") {
@@ -254,13 +259,17 @@ wss.on("connection", ws => {
       send(ws, {type:"joined", code, playerIndex:0}); broadcast(room);
     } else if (msg.type === "join") {
       const room = rooms.get(String(msg.code || ""));
-      if (!room || room.players.length >= 2 || room.status !== "waiting") {
+      const canJoinRoundOne = room && room.status === "playing" && room.round === 1 && room.roundWinner == null;
+      if (!room || room.players.length >= 3 || !(room.status === "waiting" || canJoinRoundOne)) {
         send(ws, {type:"error", message:"そのルームには参加できません。コードを確認してね。"}); return;
       }
       leaveRoom(ws);
+      const playerIndex = room.players.length;
       room.players.push({ws, name:cleanName(msg.name), score:0});
       ws.roomCode = room.code;
-      send(ws, {type:"joined", code:room.code, playerIndex:1}); startRound(room);
+      send(ws, {type:"joined", code:room.code, playerIndex});
+      if (room.status === "waiting" && room.players.length >= 2) startRound(room);
+      else broadcast(room);
     } else if (msg.type === "answer") {
       const room = rooms.get(ws.roomCode);
       if (!room || room.status !== "playing" || !room.question || room.roundWinner !== null && room.roundWinner !== undefined) return;
@@ -273,13 +282,17 @@ wss.on("connection", ws => {
       // The first correct answer wins the round; the first message processed by the server gets the point.
       room.roundWinner = idx;
       room.players[idx].score++;
-      room.answered = new Set([0, 1]);
+      room.answered = new Set(room.players.map((_, i) => i));
       broadcast(room);
-      const scoreGap = Math.abs(room.players[0].score - room.players[1].score);
+      const sortedScores = room.players.map(p => p.score).sort((a, b) => b - a);
+      const scoreGap = sortedScores[0] - sortedScores[1];
       if (room.round >= rounds) {
-        if (!room.overtime && scoreGap === 0) {
+        if (!room.overtime && scoreGap < 2) {
           room.overtime = true;
-        } else if (!room.overtime || scoreGap >= 2) {
+        } else if (room.overtime && scoreGap >= 2) {
+          finishRoom(room);
+          return;
+        } else if (!room.overtime) {
           finishRoom(room);
           return;
         }
