@@ -55,10 +55,17 @@ function cleanName(value) {
 function publicUser(user) {
   return { id:user.id, name:user.name, online:!!(user.ws && user.ws.readyState === WebSocket.OPEN) };
 }
-function sendFriends(user) {
+async function sendFriends(user) {
+  if (pool) {
+    const f = await pool.query("SELECT p.id, p.name FROM friendships x JOIN players p ON p.id=x.friend_id WHERE x.user_id=$1 AND x.status='accepted' ORDER BY p.name", [user.id]);
+    const i = await pool.query("SELECT p.id, p.name FROM friendships x JOIN players p ON p.id=x.user_id WHERE x.friend_id=$1 AND x.status='pending' ORDER BY p.name", [user.id]);
+    const online = row => { const u = users.get(row.id); return !!(u && u.ws && u.ws.readyState === WebSocket.OPEN); };
+    send(user.ws, {type:'friends', friends:f.rows.map(row => ({...row, online:online(row)})), incoming:i.rows.map(row => ({...row, online:online(row)}))});
+    return;
+  }
   const friends = [...user.friends].map(id => users.get(id)).filter(Boolean).map(publicUser);
   const incoming = [...user.incoming].map(id => users.get(id)).filter(Boolean).map(publicUser);
-  send(user.ws, {type:"friends", friends, incoming});
+  send(user.ws, {type:'friends', friends, incoming});
 }
 function makeQuestion() {
   const a = Math.floor(Math.random() * 90) + 10;
