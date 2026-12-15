@@ -95,7 +95,10 @@ button.secondary:hover{background:#e1eafb}
 <script>
 const $=id=>document.getElementById(id);
 let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;
-const savedName=localStorage.getItem("sorobanPlayerName")||"";\nlet history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");\nfunction renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});}\nrenderHistory();
+const savedName=localStorage.getItem("sorobanPlayerName")||"";
+let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
+function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});}
+renderHistory();
 $("playerName").value=savedName;
 function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
 function setStatus(message,connected=false){$("statusText").textContent=message;$("status").classList.toggle("connected",connected);}
