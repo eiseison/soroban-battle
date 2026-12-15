@@ -106,6 +106,11 @@ button.secondary:hover{background:#e1eafb}
   <button id="selectMarathon" type="button" class="secondary">🏃 マラソン（1問30秒・ミス3回で終了）</button>
   <button id="selectTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
  </div>
+ <div class="solo-actions" style="margin-top:9px">
+  <button id="onlineMarathon" type="button">🏃 マラソンをオンライン対戦</button>
+  <button id="onlineTimeAttack" type="button">⏱ タイムアタックをオンライン対戦</button>
+ </div>
+ <p class="note" style="margin-top:8px">オンライン対戦はルームを作成して、上の6桁コードを友達に送ってね。参加する人はコードを入力！</p>
  <div id="soloRecords" class="solo-records" aria-live="polite">🏆 マラソン最高記録：0問　｜　タイムアタック最高記録：0問</div>
  <button id="soloStart" type="button" style="width:100%;margin-top:10px" disabled>スタート</button>
  <div class="solo-hud">
@@ -179,7 +184,7 @@ function connect(){
    $("progressbar").style.width=m.overtime?"100%":`${(m.round/m.totalRounds)*100}%`;
    setStatus(m.players>=2?"対戦中！":"相手の参加を待っています",true);
    currentMode=m.mode||"beginner";
-   const modeNames={beginner:"初級",intermediate:"中級・2点",reading:"読み上げ算"};
+   const modeNames={beginner:"初級",intermediate:"中級・2点",reading:"読み上げ算",marathonBattle:"マラソン対戦",timeBattle:"タイムアタック対戦"};
    $("modeLabel").textContent=modeNames[currentMode]||"初級";
    $("questionWrap").className="question-wrap "+(currentMode==="intermediate"?"intermediate":currentMode==="reading"?"reading":"");
    $("repeatReading").style.display=currentMode==="reading"?"block":"none";
@@ -188,7 +193,17 @@ function connect(){
     $("question").textContent=currentMode==="reading"?"読み上げを聞いて答えよう":m.question;$("question").classList.add("reveal");
     if(currentMode==="reading" && Array.isArray(m.speechNumbers)){currentSpeechNumbers=m.speechNumbers;lastSpokenRound=m.round;$("repeatReading").textContent="読み上げる";$("speechStatus").textContent="ボタンを押すと数字を読み上げるよ。";}
     $("answer").value="";$("result").textContent="";$("result").className="";
-    if(m.roundWinner!==null && m.roundWinner!==undefined){
+    if(currentMode==="marathonBattle"||currentMode==="timeBattle"){
+     const mistakes=m.playerMistakes?.[playerIndex]||0;
+     const seconds=m.playerTimeLeft?.[playerIndex]??(currentMode==="marathonBattle"?m.questionSeconds:60);
+     const done=!!m.playerDone?.[playerIndex];
+     const answered=!!m.playerAnswered?.[playerIndex];
+     $("round").textContent=currentMode==="marathonBattle"?`問題 ${m.round||1} ・残り ${m.questionSeconds??30}秒`:`タイムアタック対戦 ・残り ${seconds}秒`;
+     $("result").textContent=done?"終了！相手の結果を待っています。":answered?"正解！相手の回答を待とう！":currentMode==="marathonBattle"?`ミス ${mistakes}/3 ・1問30秒`:`残り ${seconds}秒 ・不正解は5秒マイナス`;
+     setAnswerEnabled(!done&&!answered);
+     const boxes=$("scores").children;
+     [...boxes].forEach((box,i)=>{const label=box.querySelector("span");if(label){const t=currentMode==="marathonBattle"?`ミス ${m.playerMistakes?.[i]||0}/3`:`残り ${m.playerTimeLeft?.[i]??60}秒`;label.textContent=(m.names?.[i]||"プレイヤー")+" ・ "+t;}});
+    }else if(m.roundWinner!==null && m.roundWinner!==undefined){
      showFeedback(m.roundWinner===playerIndex?(currentMode==="intermediate"?"正解！！2ポイントゲット！":"正解！！1ポイントゲット！"):"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
      setAnswerEnabled(false);
     }else if(m.overtime){
@@ -255,9 +270,9 @@ function renderSoloRecords(){ $("soloRecords").textContent=`🏆 マラソン最
 function saveSoloRecord(){const key=soloMode==="marathon"?"marathon":"time";if(soloScore>(soloBest[key]||0)){soloBest[key]=soloScore;localStorage.setItem("sorobanSoloBest",JSON.stringify(soloBest));$("soloStatus").textContent+=`　🎉 自己ベスト更新！`; }renderSoloRecords();}
 renderSoloRecords();
 function makeSoloQuestion(){
- const a=Math.floor(Math.random()*800)+100;
- const b=Math.floor(Math.random()*800)+100;
- const c=Math.floor(Math.random()*90)+10;
+ const a=Math.floor(Math.random()*90)+10;
+ const b=Math.floor(Math.random()*90)+10;
+ const c=Math.floor(Math.random()*9)+1;
  const subtract=Math.random()<0.5;
  soloAnswer=subtract?a+b-c:a+b+c;
  $("soloQuestion").textContent=subtract?`${a} + ${b} - ${c} = ?`:`${a} + ${b} + ${c} = ?`;
@@ -343,6 +358,15 @@ $("soloStart").onclick=startSoloGame;
 $("soloSubmit").onclick=submitSoloAnswer;
 $("soloAnswer").addEventListener("keydown",e=>{if(e.key==="Enter")submitSoloAnswer();});
 $("soloRestart").onclick=()=>{selectSoloMode(soloMode||"marathon");startSoloGame();};
+function createOnlineBattle(mode){
+ if(socket?.readyState!==1){setStatus("サーバーに接続してから試してね。");return;}
+ $("result").textContent="";savedResult=false;lastSpokenRound=-1;
+ $("room").textContent="作成中...";
+ socket.send(JSON.stringify({type:"create",name:playerName(),mode}));
+ setStatus(mode==="marathonBattle"?"マラソン対戦ルームを作成中！":"タイムアタック対戦ルームを作成中！");
+}
+$("onlineMarathon").onclick=()=>createOnlineBattle("marathonBattle");
+$("onlineTimeAttack").onclick=()=>createOnlineBattle("timeBattle");
 
 connect();
 </script>
