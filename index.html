@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>そろばんオンラインバトル</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f2f6ff;margin:0;padding:24px;color:#17233b}
+main{max-width:620px;margin:auto;background:white;padding:24px;border-radius:18px;box-shadow:0 8px 30px #24365b18}
+h1{font-size:1.7rem}.muted{color:#65718a}button,input{font:inherit;padding:12px;border-radius:10px;border:1px solid #ccd4e2}
+button{background:#2457d6;color:white;border:0;cursor:pointer;margin:4px}button:disabled{opacity:.5}
+input{max-width:100%;box-sizing:border-box}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#question{font-size:2rem;font-weight:700;margin:24px 0}#status{padding:12px;background:#eef3ff;border-radius:10px}
+</style></head>
+<body><main>
+<h1>🧮 そろばんオンラインバトル</h1>
+<p class="muted">2人で同じ問題に挑戦！全10問の正解数で勝負しよう。</p>
+<div id="status">サーバーに接続中...</div>
+<div class="row"><button id="create">ルームを作る</button><input id="code" placeholder="6桁のルームコード" maxlength="6"><button id="join">参加する</button></div>
+<p>ルームコード：<strong id="room">---</strong></p>
+<p>ラウンド：<strong id="round">0 / 10</strong></p>
+<div id="question">相手の参加を待っています</div>
+<div class="row"><input id="answer" type="number" placeholder="答えを入力"><button id="send">回答する</button></div>
+<p>自分の得点：<strong id="mine">0</strong>　相手の得点：<strong id="theirs">0</strong></p>
+<p id="result"></p>
+</main>
+<script>
+let socket, playerIndex=-1, scores=[0,0], canAnswer=false;
+const $=id=>document.getElementById(id);
+function connect(){
+ const proto=location.protocol==="https:"?"wss:":"ws:";
+ socket=new WebSocket(`${proto}//${location.host}`);
+ socket.onopen=()=>{$("status").textContent="サーバーに接続しました。ルームを作るか参加してね。";};
+ socket.onclose=()=>{$("status").textContent="サーバーとの接続が切れました。ページを再読み込みしてね。";};
+ socket.onerror=()=>{$("status").textContent="接続できません。サーバーが公開されているか確認してね。";};
+ socket.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  if(m.type==="joined"){playerIndex=m.playerIndex;$("room").textContent=m.code;$("status").textContent="ルームに入りました。相手を待っています！";}
+  if(m.type==="state"){
+   scores=m.scores||scores;
+   $("mine").textContent=scores[playerIndex]??0;
+   $("theirs").textContent=scores[1-playerIndex]??0;
+   $("round").textContent=`${m.round} / ${m.totalRounds}`;
+   $("status").textContent=m.players===2?"対戦中！":"相手の参加を待っています";
+   if(m.question){$("question").textContent=m.question;$("answer").value="";canAnswer=true;}
+  }
+  if(m.type==="finished"){$("result").textContent=m.winner===-1?"引き分け！":m.winner===playerIndex?"あなたの勝ち！":"あなたの負け！";canAnswer=false;}
+  if(m.type==="error")$("status").textContent=m.message;
+  if(m.type==="opponent_left")$("status").textContent="相手が退出しました。";
+ };
+}
+$("create").onclick=()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"create"}));};
+$("join").onclick=()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"join",code:$("code").value.trim()}));};
+$("send").onclick=()=>{if(canAnswer&&socket?.readyState===1){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));canAnswer=false;$("status").textContent="回答を送信したよ。相手の回答を待っています。";}};
+connect();
+</script></body></html>
