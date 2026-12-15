@@ -315,6 +315,8 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 #soloPanel #soloAnswer::placeholder{color:#7187a4}
 #soloPanel #soloStatus{background:transparent;border:0;color:#a9c7eb}
 
+
+#starterCharacterModal{display:none;position:fixed;inset:0;z-index:3000;background:#030914ed;align-items:center;justify-content:center;padding:18px;overflow:auto}#starterCharacterModal.show{display:flex}#starterCharacterBox{width:min(100%,760px);max-height:94dvh;overflow:auto;background:#101a2a;border:2px solid #3989e8;border-radius:22px;padding:22px;color:#edf4ff;text-align:center;box-shadow:0 20px 70px #000b}#starterCharacterGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.starter-choice{background:#0b1422;border:2px solid #244a7a;border-radius:14px;padding:8px;cursor:pointer;min-width:0}.starter-choice.selected{border-color:#70b5ff;background:#15365a;box-shadow:0 0 0 2px #3989e844}.starter-choice img{width:100%;max-width:110px;height:100px;object-fit:contain}.starter-choice span{display:block;font-weight:750;font-size:.88rem}.starter-choice small{color:#9aacc5}@media(max-width:480px){#starterCharacterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#starterCharacterBox{padding:16px}}
 </style>
 </head>
 <body>
@@ -408,10 +410,12 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 <section class="panel" id="achievementsPanel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
 <section class="panel" id="historyPanel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
+
+<section id="starterCharacterModal" role="dialog" aria-modal="true" aria-labelledby="starterTitle"><div id="starterCharacterBox"><h2 id="starterTitle">🎮 はじめてのキャラクター選択！</h2><p>そろばんバトルへようこそ！最初の相棒を1体選んでね。</p><div id="starterCharacterGrid"></div><button id="starterChoose" type="button" disabled>このキャラクターに決定！</button><p class="note">選んだキャラクターはプロフィールからいつでも変更できるよ。</p></div></section>
 <script>
 const $=id=>document.getElementById(id);
 let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[], speechReady=false, battleIntroShown=false;
-let userId=localStorage.getItem("sorobanUserId")||"";
+let userId=localStorage.getItem("sorobanUserId")||"";\nlet starterSelectionPending=localStorage.getItem("sorobanStarterSelectionPending")==="1";\nif(!userId){starterSelectionPending=true;localStorage.setItem("sorobanStarterSelectionPending","1");}
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
 function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});renderAchievements(wins,history.length);}
@@ -434,7 +438,7 @@ function connect(){
   if(m.type==="registered"){userId=m.userId;localStorage.setItem("sorobanUserId",userId);socket.send(JSON.stringify({type:"profile_update",marathonBest:soloBest.marathon||0,timeBest:soloBest.time||0}));socket.send(JSON.stringify({type:"my_profile_request"}));return;}
   if(m.type==="friends"){renderFriends(m);return;}
   if(m.type==="profile_data"){renderFriendProfile(m.profile);return;}
-  if(m.type==="my_profile_data"){renderMyProfile(m.profile);return;}
+  if(m.type==="my_profile_data"){renderMyProfile(m.profile);if(starterSelectionPending)showStarterCharacterPicker();return;}
   if(m.type==="achievement_equipped"){setStatus("プロフィールに実績を装備したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
   if(m.type==="character_equipped"){setStatus("キャラクターを変更したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
   if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
@@ -520,7 +524,9 @@ function showBattleIntro(cards){
  if(introDismissTimer)clearTimeout(introDismissTimer);
  introDismissTimer=setTimeout(closeBattleIntro,9000);
 }
-let selectedCharacterId=1;
+
+function showStarterCharacterPicker(){const names=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];let choice=0;const grid=$("starterCharacterGrid");grid.innerHTML="";names.forEach((name,i)=>{const b=document.createElement("button");b.type="button";b.className="starter-choice"+(i===0?" selected":"");const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=name;const label=document.createElement("span");label.textContent=name;const kind=document.createElement("small");kind.textContent=[0,1,3,4,5,7].includes(i)?"かわいい系":"かっこいい系";b.append(img,label,kind);b.onclick=()=>{choice=i;grid.querySelectorAll(".starter-choice").forEach((x,j)=>x.classList.toggle("selected",j===i));$("starterChoose").disabled=false;};grid.appendChild(b);});$("starterChoose").disabled=false;$("starterChoose").onclick=()=>{selectedCharacterId=choice+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:selectedCharacterId}));localStorage.removeItem("sorobanStarterSelectionPending");starterSelectionPending=false;$("starterCharacterModal").classList.remove("show");};$("starterCharacterModal").classList.add("show");}
+\nlet selectedCharacterId=1;
 function updateSoloProfile(){const avatar=$("soloProfileAvatar");if(avatar)avatar.src="/characters/character-"+selectedCharacterId+".svg";const name=$("soloProfileName");if(name)name.textContent=playerName();}
 function renderMyProfile(p){
  selectedCharacterId=p.characterId||1;updateSoloProfile();
