@@ -10,7 +10,7 @@
 *{box-sizing:border-box}
 body{margin:0;padding:28px 16px 48px;background:#f7f9fc;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 main{width:min(100%,1180px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"header header" "room room" "game game" "achievements achievements" "friends history" "solo solo";gap:16px;align-items:start}
-header{grid-area:header}
+header{grid-area:header;position:relative}
 #roomPanel{grid-area:room}
 #gamePanel{grid-area:game}
 #soloPanel{grid-area:solo}
@@ -23,6 +23,17 @@ header{grid-area:header}
 #friendProfile .profile-stat strong{display:block;font-size:1.25rem;margin-top:3px}
 #closeFriends{position:fixed;top:12px;left:12px;z-index:1001;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:25px;line-height:1;background:#edf2fb;color:#294b88;box-shadow:0 2px 10px #1c315018}
 #closeFriends:hover{background:#e1eafb}
+#openMyProfile{position:absolute;right:0;top:0;min-height:42px;padding:0 13px}
+#myProfilePanel{display:none;position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;overflow-y:auto;background:#f7f9fc;padding:76px 18px 28px}
+#closeMyProfile{position:fixed;top:12px;left:12px;z-index:1001;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:25px;line-height:1;background:#edf2fb;color:#294b88;box-shadow:0 2px 10px #1c315018}
+#myProfileContent{width:min(100%,900px);margin:0 auto}
+#myProfileContent .profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#myProfileContent .profile-stat{padding:12px;background:#fff;border:1px solid #e7edf6;border-radius:10px}
+#myProfileContent .profile-stat span{display:block;color:#718096;font-size:.78rem}
+#myProfileContent .profile-stat strong{display:block;font-size:1.25rem;margin-top:3px}
+#myProfileContent .profile-section{margin-top:18px;padding:16px;background:#fff;border:1px solid #e5eaf1;border-radius:14px}
+#myProfileHistory{padding-left:20px;margin:8px 0 0;color:#526178}
+#myProfileHistory li{margin:7px 0}
 #openFriends{width:100%;min-height:50px;margin-top:14px}
 #achievementsPanel{grid-area:achievements}
 #historyPanel{grid-area:history}
@@ -135,10 +146,12 @@ button.secondary:hover{background:#e1eafb}
 <body>
 <main>
 <header>
+ <button id="openMyProfile" type="button" class="secondary">👤 マイプロフィール</button>
  <div class="logo" aria-hidden="true">🧮</div>
  <h1>そろばんバトル</h1>
  <p class="lead">最大3人で同じ問題に挑戦。全10問で勝負しよう。</p>
 </header>
+<section id="myProfilePanel" aria-label="マイプロフィール"><button id="closeMyProfile" type="button" aria-label="閉じる">×</button><div id="myProfileContent" class="panel"><h2 style="margin-top:0">👤 マイプロフィール</h2><p class="note">プロフィールを読み込み中...</p></div></section>
 <section class="panel" id="roomPanel">
  <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
  <p class="section-title" style="margin-top:20px">プレイヤー名</p>
@@ -243,6 +256,7 @@ function connect(){
   if(m.type==="registered"){userId=m.userId;localStorage.setItem("sorobanUserId",userId);socket.send(JSON.stringify({type:"profile_update",marathonBest:soloBest.marathon||0,timeBest:soloBest.time||0}));return;}
   if(m.type==="friends"){renderFriends(m);return;}
   if(m.type==="profile_data"){renderFriendProfile(m.profile);return;}
+  if(m.type==="my_profile_data"){renderMyProfile(m.profile);return;}
   if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
   if(m.type==="notice"){setStatus(m.message,true);return;}
   if(m.type==="answer_result" && !m.correct){$("answer").value="";showFeedback(m.message||"ざんねん！不正解。もう一度！","bad");setAnswerEnabled(true);return;}
@@ -301,6 +315,24 @@ function connect(){
   if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
  };
 }
+function renderMyProfile(p){
+ const root=$("myProfileContent");root.innerHTML="";
+ const heading=document.createElement("h2");heading.textContent="👤 "+(p.name||playerName())+" のプロフィール";heading.style.marginTop="0";root.appendChild(heading);
+ const title=document.createElement("p");title.className="note";title.textContent="称号："+p.title;root.appendChild(title);
+ const grid=document.createElement("div");grid.className="profile-grid";
+ [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",Math.max(p.marathon_best||0,soloBest.marathon||0)+"問"],["タイムアタック最高",Math.max(p.time_best||0,soloBest.time||0)+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});root.appendChild(grid);
+ const ach=document.createElement("section");ach.className="profile-section";const ah=document.createElement("h3");ah.textContent="🏅 実績";ah.style.margin="0 0 8px";ach.appendChild(ah);const al=document.createElement("ul");al.style.paddingLeft="20px";al.style.margin="0";
+ if(p.achievements?.length)p.achievements.forEach(a=>{const li=document.createElement("li");li.textContent=a.name+"："+a.description;al.appendChild(li);});else{const li=document.createElement("li");li.textContent="まだ実績はないよ。対戦して解除しよう！";al.appendChild(li);}ach.appendChild(al);root.appendChild(ach);
+ const hist=document.createElement("section");hist.className="profile-section";const hh=document.createElement("h3");hh.textContent="⚔️ バトル履歴（直近20件）";hh.style.margin="0 0 8px";hist.appendChild(hh);
+ const summary=document.createElement("p");summary.className="note";summary.style.textAlign="left";summary.textContent=history.length+"件保存中";hist.appendChild(summary);
+ const list=document.createElement("ol");list.id="myProfileHistory";
+ if(history.length)history.slice(0,20).forEach(x=>{const li=document.createElement("li");li.textContent=x.date+"："+x.opponent+" と対戦 / "+(x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け")+"（"+x.mine+" - "+x.theirs+"）";list.appendChild(li);});else{const li=document.createElement("li");li.textContent="まだバトル履歴はありません。";list.appendChild(li);}hist.appendChild(list);root.appendChild(hist);
+}
+function openMyProfile(){ $("myProfilePanel").style.display="block";document.body.style.overflow="hidden";$("myProfileContent").innerHTML='<h2 style="margin-top:0">👤 マイプロフィール</h2><p class="note">プロフィールを読み込み中...</p>';if(socket?.readyState===1)socket.send(JSON.stringify({type:"my_profile_request"}));else renderMyProfile({name:playerName(),matches:history.length,wins:history.filter(x=>x.result==="win").length,losses:history.filter(x=>x.result==="loss").length,draws:history.filter(x=>x.result==="draw").length,tournament_wins:0,marathon_best:soloBest.marathon||0,time_best:soloBest.time||0,title:"ローカル記録",achievements:[]});}
+function closeMyProfile(){$("myProfilePanel").style.display="none";document.body.style.overflow="";}
+$("openMyProfile").addEventListener("click",openMyProfile);
+$("closeMyProfile").addEventListener("click",closeMyProfile);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("myProfilePanel").style.display==="block")closeMyProfile();});
 function openFriendsView(){
  $("friendsPanel").classList.add("friend-view-open");
  document.body.style.overflow="hidden";
