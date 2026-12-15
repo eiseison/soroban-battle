@@ -264,6 +264,24 @@ wss.on("connection", ws => {
       return;
     }
 
+    if (msg.type === "create_and_invite") {
+      if (!user) return;
+      const target = users.get(String(msg.targetId || ""));
+      if (!target || !user.friends.has(target.id) || !target.ws || target.ws.readyState !== WebSocket.OPEN) {
+        send(ws, {type:"notice", message:"友達がオンラインではないみたい。オンラインになってから招待してね。"}); return;
+      }
+      leaveRoom(ws);
+      let code;
+      do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
+      const mode = ["beginner","intermediate","reading"].includes(msg.mode) ? msg.mode : "beginner";
+      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
+      rooms.set(code, room); ws.roomCode = code;
+      send(ws, {type:"joined", code, playerIndex:0});
+      broadcast(room);
+      send(target.ws, {type:"game_invite", fromId:user.id, fromName:user.name, code:room.code});
+      send(ws, {type:"notice", message:target.name+"さんに"+(mode === "reading" ? "読み上げ算" : mode === "intermediate" ? "中級" : "初級")+"の招待を送りました！"});
+      return;
+    }
     if (msg.type === "create") {
       leaveRoom(ws);
       let code;
