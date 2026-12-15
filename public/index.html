@@ -37,7 +37,7 @@ button.secondary:hover{background:#e1eafb}
 #round{font-weight:750;color:var(--ink)}
 .progress{height:6px;background:#edf1f6;border-radius:10px;overflow:hidden;margin:12px 0 22px}
 #progressbar{height:100%;width:0;background:#7292dc;border-radius:10px;transition:width .35s ease}
-.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}
 .scorebox{background:#f7f9fc;border:1px solid #edf0f5;border-radius:13px;padding:13px;text-align:center}
 .scorebox span{display:block;color:var(--muted);font-size:.83rem}
 .scorebox strong{display:block;font-size:1.8rem;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -61,7 +61,7 @@ button.secondary:hover{background:#e1eafb}
 <header>
  <div class="logo" aria-hidden="true">🧮</div>
  <h1>そろばんバトル</h1>
- <p class="lead">2人で同じ問題に挑戦。全10問で勝負しよう。</p>
+ <p class="lead">最大3人で同じ問題に挑戦。全10問で勝負しよう。</p>
 </header>
 <section class="panel">
  <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
@@ -79,9 +79,9 @@ button.secondary:hover{background:#e1eafb}
 <section class="panel game">
  <div class="game-top"><span>対戦状況</span><strong id="round">0 / 10 問</strong></div>
  <div class="progress" aria-hidden="true"><div id="progressbar"></div></div>
- <div class="scores">
-  <div class="scorebox" id="mybox"><span id="myLabel">自分の得点</span><strong id="mine">0</strong></div>
-  <div class="scorebox" id="theirbox"><span id="theirLabel">相手の得点</span><strong id="theirs">0</strong></div>
+ <div class="scores" id="scores">
+  <div class="scorebox"><span>自分の得点</span><strong>0</strong></div>
+  <div class="scorebox"><span>相手の得点</span><strong>0</strong></div>
  </div>
  <div class="question-wrap"><div id="question" aria-live="polite">相手の参加を待っています</div></div>
  <div class="answer-row">
@@ -96,7 +96,7 @@ button.secondary:hover{background:#e1eafb}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;
+let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false;
 let userId=localStorage.getItem("sorobanUserId")||"";
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
@@ -125,14 +125,11 @@ function connect(){
   if(m.type==="joined"){playerIndex=m.playerIndex;$("room").textContent=m.code;setStatus("ルームに入りました。相手を待っています！",true);}
   if(m.type==="state"){
    scores=m.scores||scores;
-   updateScore("mine",scores[playerIndex]??0,"mybox",previousScores[playerIndex]??0);
-   updateScore("theirs",scores[1-playerIndex]??0,"theirbox",previousScores[1-playerIndex]??0);
+   renderScores(m.names||[],scores);
    previousScores=[...scores];
-   $("myLabel").textContent=`${m.names?.[playerIndex]||"自分"} の得点`;
-   $("theirLabel").textContent=`${m.names?.[1-playerIndex]||"相手"} の得点`;
    $("round").textContent=m.overtime?`延長戦 ${m.round-m.totalRounds}問目`:`${m.round} / ${m.totalRounds} 問`;
    $("progressbar").style.width=m.overtime?"100%":`${(m.round/m.totalRounds)*100}%`;
-   setStatus(m.players===2?"対戦中！":"相手の参加を待っています",true);
+   setStatus(m.players>=2?"対戦中！":"相手の参加を待っています",true);
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
@@ -150,9 +147,9 @@ function connect(){
    }else setAnswerEnabled(false);
   }
   if(m.type==="finished"){
-   const message=m.winner===-1?"引き分け！":m.winner===playerIndex?`${m.names?.[playerIndex]||"あなた"} の勝ち！`:`${m.names?.[1-playerIndex]||"相手"} の勝ち！`;
+   const message=m.winner===-1?"引き分け！":m.winner===playerIndex?`${m.names?.[playerIndex]||"あなた"} の優勝！`:`${m.names?.[m.winner]||"相手"} の優勝！`;
    showFeedback("対戦終了！ "+message,m.winner===-1?"":"good");$("question").textContent="対戦終了";setAnswerEnabled(false);
-   if(!savedResult){const result=m.winner===-1?"draw":m.winner===playerIndex?"win":"loss";history.unshift({date:new Date().toLocaleDateString("ja-JP"),opponent:m.names?.[1-playerIndex]||"相手",result,mine:m.scores?.[playerIndex]??0,theirs:m.scores?.[1-playerIndex]??0});history=history.slice(0,20);localStorage.setItem("sorobanMatchHistory",JSON.stringify(history));renderHistory();savedResult=true;}
+   if(!savedResult){const result=m.winner===-1?"draw":m.winner===playerIndex?"win":"loss";history.unshift({date:new Date().toLocaleDateString("ja-JP"),opponent:(m.names||[]).filter((_,i)=>i!==playerIndex).join("・")||"相手",result,mine:m.scores?.[playerIndex]??0,theirs:Math.max(0,...(m.scores||[]).filter((_,i)=>i!==playerIndex))});history=history.slice(0,20);localStorage.setItem("sorobanMatchHistory",JSON.stringify(history));renderHistory();savedResult=true;}
   }
   if(m.type==="error")setStatus(m.message);
   if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
@@ -163,9 +160,15 @@ function renderFriends(data){const list=$("friendList");list.innerHTML="";if(!da
 function showInvite(invite){const area=$("inviteNotice");area.innerHTML="";const p=document.createElement("p");p.textContent=invite.fromName+"さんから対戦招待が届いたよ！ ";const button=document.createElement("button");button.textContent="対戦に参加";button.onclick=()=>socket.send(JSON.stringify({type:"accept_invite",code:invite.code}));p.appendChild(button);area.appendChild(p);}
 $("searchFriends").onclick=()=>{const query=$("friendSearch").value.trim();if(!query){setStatus("検索する名前を入力してね。");return;}if(socket?.readyState===1)socket.send(JSON.stringify({type:"search_users",query}));};
 $("friendSearch").addEventListener("keydown",e=>{if(e.key==="Enter")$("searchFriends").click();});
-function updateScore(id,value,boxId,oldValue){
- $(id).textContent=value;
- if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
+function renderScores(names,values){
+ const area=$("scores");area.innerHTML="";
+ names.forEach((name,i)=>{
+  const box=document.createElement("div");box.className="scorebox";
+  if(values[i]!==previousScores[i])box.classList.add("bump");
+  const label=document.createElement("span");label.textContent=(i===playerIndex?"あなた：":"")+name;
+  const score=document.createElement("strong");score.textContent=values[i]??0;
+  box.append(label,score);area.appendChild(box);
+ });
 }
 function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
