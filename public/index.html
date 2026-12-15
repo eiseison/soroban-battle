@@ -380,8 +380,16 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
  <p class="note" style="text-align:left;margin:0 0 12px">中級の計算問題に挑戦！オンライン対戦とは別に遊べるよ。</p>
  <div id="soloProfile" class="solo-profile"><img id="soloProfileAvatar" src="/characters/character-1.svg" alt="自分のキャラクター"><div><strong id="soloProfileName">プレイヤー</strong><span id="soloProfileBadge">マイプロフィール</span></div></div>
  <div class="solo-actions">
+  <button id="selectCpu" type="button" class="secondary">🤖 CPU対戦（級を選んで対決）</button>
   <button id="selectMarathon" type="button" class="secondary">🏃 マラソン（1問30秒・ミス3回で終了）</button>
   <button id="selectTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
+ </div>
+ <div id="cpuSettings" style="display:none;margin:12px 0;padding:14px;border:1px solid #2878e8;border-radius:12px;background:#0c1727">
+  <label for="cpuGrade" style="display:block;font-weight:750;margin-bottom:8px">🤖 対戦するCPUの級</label>
+  <select id="cpuGrade" style="width:100%;min-height:44px;border-radius:10px;padding:0 12px;background:#0b1422;color:#edf4ff;border:1px solid #2862a2;font:inherit">
+   <option value="8">8級（入門）</option><option value="7">7級</option><option value="6">6級</option><option value="5">5級</option><option value="4">4級</option><option value="3">3級</option><option value="2">2級</option><option value="1">1級（最強）</option>
+  </select>
+  <p class="note" style="text-align:left;margin:7px 0 0">全10問の勝負！先に正解した方に1点入るよ。</p>
  </div>
  <div class="solo-actions" style="margin-top:9px">
   <button id="onlineMarathon" type="button">🏃 マラソンをオンライン対戦</button>
@@ -705,18 +713,24 @@ function speakReadingNumbers(numbers){
 }
 $("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
 
-let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloQuestionSeconds=30,soloTimer=null,soloAnswer=null,soloRunning=false,soloSelected=null;
+let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloQuestionSeconds=30,soloTimer=null,soloAnswer=null,soloRunning=false,soloSelected=null,soloCpuScore=0,soloCpuRound=0,soloCpuWait=0,soloCpuGrade=8;
 let soloBest=JSON.parse(localStorage.getItem("sorobanSoloBest")||"{\"marathon\":0,\"time\":0}");
 function renderSoloRecords(){ $("soloRecords").textContent=`🏆 マラソン最高記録：${soloBest.marathon||0}問　｜　タイムアタック最高記録：${soloBest.time||0}問`; }
 function saveSoloRecord(){const key=soloMode==="marathon"?"marathon":"time";if(soloScore>(soloBest[key]||0)){soloBest[key]=soloScore;localStorage.setItem("sorobanSoloBest",JSON.stringify(soloBest));$("soloStatus").textContent+=`　🎉 自己ベスト更新！`; }renderSoloRecords();if(socket?.readyState===1)socket.send(JSON.stringify({type:"profile_update",marathonBest:soloBest.marathon||0,timeBest:soloBest.time||0}));}
 renderSoloRecords();
 function makeSoloQuestion(){
- const a=Math.floor(Math.random()*90)+10;
- const b=Math.floor(Math.random()*90)+10;
- const c=Math.floor(Math.random()*9)+1;
- const subtract=Math.random()<0.5;
- soloAnswer=subtract?a+b-c:a+b+c;
- $("soloQuestion").textContent=subtract?`${a} + ${b} - ${c} = ?`:`${a} + ${b} + ${c} = ?`;
+ let a,b,c,subtract,question;
+ if(soloMode==="cpu"){
+  const g=soloCpuGrade;
+  if(g>=7){a=Math.floor(Math.random()*9)+1;b=Math.floor(Math.random()*9)+1;question=`${a} + ${b}`;soloAnswer=a+b;}
+  else if(g>=5){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<.35;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;soloAnswer=subtract?a+b-c:a+b+c;}
+  else if(g>=3){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*9)+2;c=Math.floor(Math.random()*90)+10;const op=Math.random()<.5?"×":"+";question=op==="×"?`${a} × ${b}`:`${a} + ${b} + ${c}`;soloAnswer=op==="×"?a*b:a+b+c;}
+  else {a=Math.floor(Math.random()*900)+100;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+2;const type=Math.floor(Math.random()*3);question=type===0?`${a} + ${b} + ${c}`:type===1?`${a} × ${c}`:`${a} - ${b}`;soloAnswer=type===0?a+b+c:type===1?a*c:a-b;}
+ }else{
+  a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<0.5;soloAnswer=subtract?a+b-c:a+b+c;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;
+ }
+ $("soloQuestion").textContent=question+" = ?";
+ if(soloMode==="cpu")soloCpuWait=Math.max(2,10-soloCpuGrade+Math.floor(Math.random()*3));
  $("soloAnswer").value="";
  $("soloAnswer").disabled=false;
  $("soloSubmit").disabled=false;
@@ -726,22 +740,28 @@ function makeSoloQuestion(){
 }
 function updateSoloHud(){
  $("soloScore").textContent=soloScore;
- $("soloMistakes").textContent=soloMistakes+" / 3";
- $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":soloMode==="marathon"?soloQuestionSeconds+"秒":"--";
+ $("soloMistakes").textContent=soloMode==="cpu"?soloCpuScore+"点":soloMistakes+" / 3";
+ $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":soloMode==="marathon"?soloQuestionSeconds+"秒":soloMode==="cpu"?soloCpuRound+"/10問":"--";
+ if(soloMode==="cpu")$("soloTimeLabel").textContent="対戦進行";
 }
 function endSoloGame(message){
  $("soloPanel").classList.remove("solo-active");$("soloPanel").classList.add("solo-finished");
  soloRunning=false;
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
- saveSoloRecord();
- $("soloQuestion").textContent=message;
- $("soloStatus").textContent=soloMode==="marathon"?`ゲームオーバー！正解 ${soloScore} 問！`:`タイムアップ！正解 ${soloScore} 問！`;
+ if(soloMode==="cpu"){
+  $("soloQuestion").textContent=message;
+  $("soloStatus").textContent=soloScore>soloCpuScore?`🏆 勝利！ ${soloScore} - ${soloCpuScore}`:soloScore<soloCpuScore?`CPUの勝ち！ ${soloScore} - ${soloCpuScore}`:`引き分け！ ${soloScore} - ${soloCpuScore}`;
+ }else{
+  saveSoloRecord();$("soloQuestion").textContent=message;
+  $("soloStatus").textContent=soloMode==="marathon"?`ゲームオーバー！正解 ${soloScore} 問！`:`タイムアップ！正解 ${soloScore} 問！`;
+ }
  $("soloRestart").style.display="block";
  updateSoloHud();
 }
 function selectSoloMode(mode){
  $("soloPanel").classList.remove("solo-active","solo-finished");
+ $("cpuSettings").style.display=mode==="cpu"?"block":"none";
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  soloRunning=false;soloSelected=mode;soloMode=mode;
  $("soloStart").disabled=false;
@@ -751,21 +771,30 @@ function selectSoloMode(mode){
  $("soloStatus").textContent="モードを選んだよ。スタートを押してね！";
  $("soloRestart").style.display="none";
  soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;updateSoloHud();
- $("soloMainLabel").textContent="正解数";
- $("soloTimeLabel").textContent=mode==="marathon"?"1問の残り":"残り時間";
+ $("soloMainLabel").textContent=mode==="cpu"?"あなたの点数":"正解数";
+ $("soloTimeLabel").textContent=mode==="marathon"?"1問の残り":mode==="cpu"?"対戦進行":"残り時間";
+ if(mode==="cpu"){$("soloMistakes").textContent="0点";$("soloStatus").textContent="CPUの級を選んでスタート！";}
 }
 function startSoloGame(){
  if(!soloSelected)return;
  $("soloPanel").classList.add("solo-active");$("soloPanel").classList.remove("solo-finished");
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  soloMode=soloSelected;soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;soloRunning=true;
+ if(soloMode==="cpu"){soloCpuGrade=Number($("cpuGrade").value)||8;soloCpuScore=0;soloCpuRound=1;}
  $("soloStart").disabled=true;
- $("soloStatus").textContent=soloMode==="marathon"?"1問30秒！時間切れもミス1回だよ！":"60秒勝負！間違えると5秒減るよ！";
+ $("soloStatus").textContent=soloMode==="marathon"?"1問30秒！時間切れもミス1回だよ！":soloMode==="cpu"?`CPU ${soloCpuGrade}級との全10問勝負！先に答えよう！`:"60秒勝負！間違えると5秒減るよ！";
  $("soloRestart").style.display="none";
  updateSoloHud();makeSoloQuestion();
  soloTimer=setInterval(()=>{
   if(!soloRunning)return;
-  if(soloMode==="time"){
+  if(soloMode==="cpu"){
+   soloCpuWait--;if(soloCpuWait<=0){
+    const accuracy=0.48+(8-soloCpuGrade)*0.065;
+    if(Math.random()<accuracy){soloCpuScore++;$("soloStatus").textContent=`CPUが正解！ ${soloScore} - ${soloCpuScore}`;}
+    else $("soloStatus").textContent="CPUがミス！まだチャンス！";
+    soloCpuRound++;if(soloCpuRound>10){endSoloGame("全10問終了！");return;}makeSoloQuestion();updateSoloHud();
+   }
+  }else if(soloMode==="time"){
    soloSeconds=Math.max(0,soloSeconds-1);updateSoloHud();
    if(soloSeconds<=0)endSoloGame("時間切れ！");
   }else{
@@ -784,6 +813,11 @@ function submitSoloAnswer(){
  const value=Number($("soloAnswer").value);
  if(value===soloAnswer){
   soloScore++;
+  if(soloMode==="cpu"){
+   $("soloStatus").textContent=`正解！あなた +1点　${soloScore} - ${soloCpuScore}`;
+   soloCpuRound++;if(soloCpuRound>10){endSoloGame("全10問終了！");return;}
+   updateSoloHud();makeSoloQuestion();return;
+  }
   $("soloStatus").textContent="正解！！ +1";
   updateSoloHud();makeSoloQuestion();
  }else{
@@ -796,6 +830,7 @@ function submitSoloAnswer(){
   $("soloAnswer").value="";$("soloAnswer").focus();
  }
 }
+$("selectCpu").onclick=()=>selectSoloMode("cpu");
 $("selectMarathon").onclick=()=>selectSoloMode("marathon");
 $("selectTimeAttack").onclick=()=>selectSoloMode("time");
 $("soloStart").onclick=startSoloGame;
