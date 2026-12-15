@@ -65,7 +65,9 @@ button.secondary:hover{background:#e1eafb}
 </header>
 <section class="panel">
  <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
- <p class="section-title" style="margin-top:20px">プレイヤー名</p>\n <div class="row"><input id="playerName" maxlength="16" autocomplete="nickname" placeholder="プレイヤー名（16文字まで）" aria-label="プレイヤー名"></div>\n <p class="section-title" style="margin-top:20px">対戦ルーム</p>
+ <p class="section-title" style="margin-top:20px">プレイヤー名</p>
+ <div class="row"><input id="playerName" maxlength="16" autocomplete="nickname" placeholder="プレイヤー名（16文字まで）" aria-label="プレイヤー名"></div>
+ <p class="section-title" style="margin-top:20px">対戦ルーム</p>
  <div class="row">
   <button id="create">ルームを作る</button>
   <input id="code" inputmode="numeric" autocomplete="off" placeholder="6桁のコード" maxlength="6" aria-label="6桁のルームコード">
@@ -90,7 +92,10 @@ button.secondary:hover{background:#e1eafb}
 </section>
 </main>
 <script>
-let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0];\nconst savedName=localStorage.getItem("sorobanPlayerName")||"";\n$("playerName").value=savedName;\nfunction playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
+let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0];
+const savedName=localStorage.getItem("sorobanPlayerName")||"";
+$("playerName").value=savedName;
+function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
 const $=id=>document.getElementById(id);
 function setStatus(message,connected=false){$("statusText").textContent=message;$("status").classList.toggle("connected",connected);}
 function connect(){
@@ -107,14 +112,16 @@ function connect(){
    updateScore("mine",scores[playerIndex]??0,"mybox",previousScores[playerIndex]??0);
    updateScore("theirs",scores[1-playerIndex]??0,"theirbox",previousScores[1-playerIndex]??0);
    previousScores=[...scores];
-   $("myLabel").textContent=`${m.names?.[playerIndex]||"自分"} の得点`;\n   $("theirLabel").textContent=`${m.names?.[1-playerIndex]||"相手"} の得点`;\n   $("round").textContent=`${m.round} / ${m.totalRounds} 問`;
+   $("myLabel").textContent=`${m.names?.[playerIndex]||"自分"} の得点`;
+   $("theirLabel").textContent=`${m.names?.[1-playerIndex]||"相手"} の得点`;
+   $("round").textContent=`${m.round} / ${m.totalRounds} 問`;
    $("progressbar").style.width=`${(m.round/m.totalRounds)*100}%`;
    setStatus(m.players===2?"対戦中！":"相手の参加を待っています",true);
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
     $("answer").value="";$("result").textContent="";
-    setAnswerEnabled(true);
+    setAnswerEnabled(!(m.answered||[])[playerIndex]);
    }else setAnswerEnabled(false);
   }
   if(m.type==="finished"){
