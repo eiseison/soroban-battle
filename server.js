@@ -8,7 +8,7 @@ const PORT = process.env.PORT || 3000;
 const publicDir = path.resolve(__dirname, "public");
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
-  const requested = pathname === "/" ? "index.html" : pathname.replace(/^\\/+/, "");
+  const requested = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const full = path.resolve(publicDir, requested);
   if (full !== publicDir && !full.startsWith(publicDir + path.sep)) {
     res.writeHead(403); return res.end("Forbidden");
