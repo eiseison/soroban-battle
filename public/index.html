@@ -245,7 +245,7 @@ function renderScores(names,values){
 function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
 $("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
-function requestedRoomCode(){const code=$("createCode").value.trim();if(!/^(?:[1-9]|[1-9]\\d)$/.test(code)){setStatus("作成するルーム番号を1〜99で入力してね。");return null;}return code;}
+function requestedRoomCode(){const code=$("createCode").value.trim();if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("作成するルーム番号を1〜99で入力してね。");return null;}return code;}
 $("create").onclick=()=>{const code=requestedRoomCode();if(!code)return;if(socket?.readyState===1){$("result").textContent="";savedResult=false;lastSpokenRound=-1;socket.send(JSON.stringify({type:"create",code,name:playerName(),mode:$("gameMode").value}));}};
 $("join").onclick=()=>{const code=$("code").value.trim();lastSpokenRound=-1;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("1〜99のルーム番号を入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
 $("send").onclick=submitAnswer;
