@@ -36,6 +36,7 @@ async function initDatabase() {
   await pool.query("CREATE TABLE IF NOT EXISTS friendships (user_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, friend_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, status TEXT NOT NULL, PRIMARY KEY (user_id, friend_id))");
   await pool.query("CREATE TABLE IF NOT EXISTS player_stats (user_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, marathon_best INTEGER NOT NULL DEFAULT 0, time_best INTEGER NOT NULL DEFAULT 0, tournament_wins INTEGER NOT NULL DEFAULT 0, equipped_achievement TEXT NOT NULL DEFAULT '')");
   await pool.query("ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS equipped_achievement TEXT NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE player_stats ADD COLUMN IF NOT EXISTS character_id INTEGER NOT NULL DEFAULT 1");
 }
 async function loadRelations(user) {
   if (!pool) return;
@@ -53,8 +54,8 @@ function achievementCatalog(st){return [
 {id:"five_wins",name:"勝利コレクター",description:"5勝達成",requirement:"バトルで5勝",unlocked:st.wins>=5},
 {id:"ten_matches",name:"バトル好き",description:"10試合達成",requirement:"対戦を10回完了",unlocked:st.matches>=10},
 {id:"marathon_20",name:"マラソンランナー",description:"マラソンで20問正解",requirement:"マラソンで20問正解",unlocked:st.marathon_best>=20},
-{id:"time_30",name:"スピードスター",description:"タイムアタックで30問正解",requirement:"タイムアタックで30問正解",unlocked:st.time_best>=30},
-{id:"tournament_champ",name:"大会チャンピオン",description:"大会で優勝",requirement:"大会で1回優勝",unlocked:st.tournament_wins>=1}
+{id:"time_30",name:"スピードスター",description:"タイムアタックで5問正解",requirement:"タイムアタックで5問正解",unlocked:st.time_best>=5},
+{id:"tournament_champ",name:"チャンピオン",description:"大会で優勝",requirement:"大会で1回優勝",unlocked:st.tournament_wins>=1}
 ];}
 function profileAchievements(st){return achievementCatalog(st).filter(a=>a.unlocked);}
 function profileTitle(st){return st.tournament_wins>=1?"大会チャンピオン":st.wins>=10?"そろばんマスター":st.wins>=5?"勝利コレクター":st.wins>=1?"チャレンジャー":"見習いプレイヤー";}
@@ -122,7 +123,7 @@ function publicRoom(room) {
     playerTimeLeft: room.players.map(p => p.timeLeft ?? 60),
     playerDone: room.players.map(p => !!p.done),
     playerAnswered: room.players.map(p => !!p.answeredThisQuestion),
-    playerCards: room.players.map(p => ({name:p.name,achievement:users.get(p.ws?.userId)?.equippedAchievement||""}))
+    playerCards: room.players.map(p => ({name:p.name,achievement:users.get(p.ws?.userId)?.equippedAchievement||"",characterId:users.get(p.ws?.userId)?.characterId||1}))
   };
 }
 function broadcast(room) {
@@ -308,7 +309,7 @@ wss.on("connection", ws => {
       }
       ws.userId = id;
       await loadRelations(user);
-      if(pool){const stat=await pool.query("SELECT equipped_achievement FROM player_stats WHERE user_id=$1",[id]);user.equippedAchievement=stat.rows[0]?.equipped_achievement||"";}
+      if(pool){const stat=await pool.query("SELECT equipped_achievement,character_id FROM player_stats WHERE user_id=$1",[id]);user.equippedAchievement=stat.rows[0]?.equipped_achievement||"";user.characterId=stat.rows[0]?.character_id||1;}
       send(ws, {type:"registered", userId:id, name:user.name});
       sendFriends(user);
       return;
@@ -332,24 +333,32 @@ wss.on("connection", ws => {
       send(ws,{type:"achievement_equipped",achievementId:id});
       return;
     }
+    if (msg.type === "equip_character") {
+      if (!user || !pool) return;
+      const id=Math.max(1,Math.min(8,Number(msg.characterId)||1));
+      await pool.query("INSERT INTO player_stats (user_id,character_id) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET character_id=EXCLUDED.character_id",[user.id,id]);
+      user.characterId=id;
+      send(ws,{type:"character_equipped",characterId:id});
+      return;
+    }
     if (msg.type === "my_profile_request") {
       if (!user) return;
       let name=user.name;
       let st={matches:0,wins:0,losses:0,draws:0,marathon_best:0,time_best:0,tournament_wins:0,equipped_achievement:""};
       if(pool){
-        const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins,equipped_achievement FROM player_stats WHERE user_id=$1",[user.id]);
+        const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins,equipped_achievement,character_id FROM player_stats WHERE user_id=$1",[user.id]);
         if(q.rowCount)st={...st,...q.rows[0]};
       }
       user.equippedAchievement=st.equipped_achievement||"";
-      send(ws,{type:"my_profile_data",profile:{id:user.id,name,...st,equippedAchievement:st.equipped_achievement||"",winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});
+      send(ws,{type:"my_profile_data",profile:{id:user.id,name,...st,equippedAchievement:st.equipped_achievement||"",characterId:st.character_id||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});
       return;
     }
     if (msg.type === "profile_request") {
       if (!user) return;const targetId=String(msg.targetId||"").slice(0,80);
       if(targetId===user.id || !user.friends.has(targetId)){send(ws,{type:"notice",message:"フレンドのプロフィールだけ見られるよ。"});return;}
       const target=users.get(targetId);let name=target?.name||"プレイヤー";let st={matches:0,wins:0,losses:0,draws:0,marathon_best:0,time_best:0,tournament_wins:0,equipped_achievement:""};
-      if(pool){const p=await pool.query("SELECT name FROM players WHERE id=$1",[targetId]);if(!p.rowCount)return;name=p.rows[0].name;const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins,equipped_achievement FROM player_stats WHERE user_id=$1",[targetId]);if(q.rowCount)st={...st,...q.rows[0]};}else if(target?.stats)st={...st,...target.stats};
-      send(ws,{type:"profile_data",profile:{id:targetId,name,online:!!(target?.ws&&target.ws.readyState===WebSocket.OPEN),...st,equippedAchievement:st.equipped_achievement||target?.equippedAchievement||"",winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});return;
+      if(pool){const p=await pool.query("SELECT name FROM players WHERE id=$1",[targetId]);if(!p.rowCount)return;name=p.rows[0].name;const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins,equipped_achievement,character_id FROM player_stats WHERE user_id=$1",[targetId]);if(q.rowCount)st={...st,...q.rows[0]};}else if(target?.stats)st={...st,...target.stats};
+      send(ws,{type:"profile_data",profile:{id:targetId,name,online:!!(target?.ws&&target.ws.readyState===WebSocket.OPEN),...st,equippedAchievement:st.equipped_achievement||target?.equippedAchievement||"",characterId:st.character_id||target?.characterId||1,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:achievementCatalog(st)}});return;
     }
     if (msg.type === "search_users") {
       if (!user) return;
