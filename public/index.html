@@ -79,6 +79,37 @@ button.secondary:hover{background:#e1eafb}
 #soloAnswer{flex:1;width:100%;font-size:1.1rem}
 #soloRestart{display:none;margin:12px auto 0}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "room" "game" "solo" "friends" "achievements" "history"}}
+/* スマホ横向き：画面幅を活かして2列で遊べるようにする */
+@media(max-width:900px) and (orientation:landscape){
+ body{padding:8px 10px 18px}
+ main{width:100%;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"header header" "room room" "game solo" "friends friends" "achievements history";gap:10px}
+ header{margin:2px 0 6px}
+ .logo{width:34px;height:34px;font-size:19px;border-radius:10px}
+ h1{font-size:1.3rem;margin:4px 0}
+ .lead{font-size:.78rem}
+ .panel{padding:12px;border-radius:13px}
+ .game{padding:12px}
+ .section-title{margin-bottom:8px}
+ #roomPanel .section-title{margin-top:10px!important}
+ #roomPanel .note{margin-top:4px!important}
+ .solo-actions{grid-template-columns:1fr 1fr;gap:7px}
+ .solo-actions button{min-height:42px;padding:5px 8px;font-size:.82rem}
+ .solo-records{padding:7px;font-size:.76rem;margin:8px 0}
+ .solo-hud{margin:8px 0;gap:6px}
+ .solo-stat{padding:7px 4px}
+ .solo-stat strong{font-size:1.2rem}
+ #soloQuestion{font-size:1.45rem;padding:9px 5px;margin:8px 0}
+ .question-wrap{padding:10px 6px}
+ #question{font-size:1.7rem}
+ .progress{margin:7px 0 10px}
+ .scores{gap:6px}
+ .scorebox{padding:7px}
+ .scorebox strong{font-size:1.35rem}
+ input,button{min-height:40px}
+ .answer-row{gap:6px}
+ #answer{font-size:.95rem}
+ #send{min-width:90px;padding:0 10px}
+}
 @media(max-width:480px){.solo-actions{grid-template-columns:1fr}.solo-hud{gap:6px}.solo-stat{padding:9px 4px}}
 
 @media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
