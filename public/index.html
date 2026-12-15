@@ -113,6 +113,8 @@ function renderAchievements(wins,total){const items=[];if(total>=1)items.push("�
 renderHistory();
 $("playerName").value=savedName;
 function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
+$("playerName").addEventListener("input",()=>{const name=$("playerName").value.trim().slice(0,16);if(name)localStorage.setItem("sorobanPlayerName",name);else localStorage.removeItem("sorobanPlayerName");});
+$("playerName").addEventListener("change",()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"update_name",name:playerName()}));});
 function setStatus(message,connected=false){$("statusText").textContent=message;$("status").classList.toggle("connected",connected);}
 function connect(){
  const proto=location.protocol==="https:"?"wss:":"ws:";
