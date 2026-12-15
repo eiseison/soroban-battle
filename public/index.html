@@ -137,11 +137,12 @@ function connect(){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
     $("answer").value="";$("result").textContent="";$("result").className="";
-    if(m.deuceStarted){showFeedback("デュース！！ 2点差で決着！","good");}
-    else if(m.overtime){showFeedback("デュース中！ 2点差で決着！","good");}
     if(m.roundWinner!==null && m.roundWinner!==undefined){
      showFeedback(m.roundWinner===playerIndex?"正解！！1ポイントゲット！":"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
      setAnswerEnabled(false);
+    }else if(m.overtime){
+     showFeedback(m.deuceStarted?"デュース！！ 2点差で決着！":"デュース中！ 2点差で決着！","good");
+     setAnswerEnabled(true);
     }else{
      $("result").textContent="早押し勝負！先に正解した人が1点！";
      setAnswerEnabled(true);
