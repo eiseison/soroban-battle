@@ -75,12 +75,12 @@ button.secondary:hover{background:#e1eafb}
  </div>
  <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
 </section>
-<section class="panel game">
+<section class="panel" id="friendsPanel"><p class="section-title">フレンド</p><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><p class="section-title" style="margin-top:18px">フレンド一覧</p><ul id="friendList" style="padding-left:20px;color:#526178"><li>まだフレンドはいません。</li></ul><div id="incomingRequests"></div><div id="inviteNotice" aria-live="polite"></div></section>\n<section class="panel game">
  <div class="game-top"><span>対戦状況</span><strong id="round">0 / 10 問</strong></div>
  <div class="progress" aria-hidden="true"><div id="progressbar"></div></div>
  <div class="scores">
-  <div class="scorebox" id="mybox"><span>自分の得点</span><strong id="mine">0</strong></div>
-  <div class="scorebox" id="theirbox"><span>相手の得点</span><strong id="theirs">0</strong></div>
+  <div class="scorebox" id="mybox"><span id="myLabel">自分の得点</span><strong id="mine">0</strong></div>
+  <div class="scorebox" id="theirbox"><span id="theirLabel">相手の得点</span><strong id="theirs">0</strong></div>
  </div>
  <div class="question-wrap"><div id="question" aria-live="polite">相手の参加を待っています</div></div>
  <div class="answer-row">
@@ -95,7 +95,7 @@ button.secondary:hover{background:#e1eafb}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;
+let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;\nlet userId=localStorage.getItem("sorobanUserId")||"";
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
 function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});renderAchievements(wins,history.length);}
@@ -107,11 +107,11 @@ function setStatus(message,connected=false){$("statusText").textContent=message;
 function connect(){
  const proto=location.protocol==="https:"?"wss:":"ws:";
  socket=new WebSocket(`${proto}//${location.host}`);
- socket.onopen=()=>setStatus("サーバーに接続しました。ルームを作るか参加してね。",true);
+ socket.onopen=()=>{setStatus("サーバーに接続しました。ルームを作るか参加してね。",true);socket.send(JSON.stringify({type:"register",userId,name:playerName()}));};
  socket.onclose=()=>{setStatus("サーバーとの接続が切れました。ページを再読み込みしてね。");setAnswerEnabled(false);};
  socket.onerror=()=>setStatus("接続できません。少し待ってから再読み込みしてね。");
  socket.onmessage=e=>{
-  const m=JSON.parse(e.data);
+  const m=JSON.parse(e.data);\n  if(m.type==="registered"){userId=m.userId;localStorage.setItem("sorobanUserId",userId);return;}\n  if(m.type==="friends"){renderFriends(m);return;}\n  if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}\n  if(m.type==="notice"){setStatus(m.message,true);return;}\n  if(m.type==="friend_request_received"){setStatus(m.message||"フレンド申請が届いたよ",true);return;}\n  if(m.type==="game_invite"){showInvite(m);return;}\n  if(m.type==="session_replaced"){setStatus("同じアカウントが別の画面で接続しました。");return;}
   if(m.type==="joined"){playerIndex=m.playerIndex;$("room").textContent=m.code;setStatus("ルームに入りました。相手を待っています！",true);}
   if(m.type==="state"){
    scores=m.scores||scores;
@@ -139,7 +139,7 @@ function connect(){
   if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
  };
 }
-function updateScore(id,value,boxId,oldValue){
+function renderSearchResults(results){const list=$("searchResults");list.innerHTML="";if(!results.length){list.textContent="見つからなかったよ。相手も一度サイトを開いているか確認してね。";return;}results.forEach(person=>{const li=document.createElement("li");const label=document.createElement("span");label.textContent=person.name+"（"+(person.online?"オンライン":"オフライン")+"） ";li.appendChild(label);const button=document.createElement("button");button.className="secondary";button.style.minHeight="34px";button.textContent=person.isFriend?"フレンド":person.pending?"申請中":"フレンド申請";button.disabled=person.isFriend||person.pending;button.onclick=()=>socket.send(JSON.stringify({type:"friend_request",targetId:person.id}));li.appendChild(button);list.appendChild(li);});}\nfunction renderFriends(data){const list=$("friendList");list.innerHTML="";if(!data.friends.length){list.textContent="まだフレンドはいません。名前で検索して申請しよう！";}data.friends.forEach(person=>{const li=document.createElement("li");li.textContent=person.name+"（"+(person.online?"オンライン":"オフライン")+"） ";if(person.online){const button=document.createElement("button");button.textContent="対戦に招待";button.style.minHeight="34px";button.onclick=()=>{if(socket?.readyState===1){if(!$("room").textContent.match(/^\\d{6}$/)){socket.send(JSON.stringify({type:"create",name:playerName()}));setTimeout(()=>socket.send(JSON.stringify({type:"invite_friend",targetId:person.id})),250);}else socket.send(JSON.stringify({type:"invite_friend",targetId:person.id}));}};li.appendChild(button);}list.appendChild(li);});const incoming=$("incomingRequests");incoming.innerHTML="";if(data.incoming.length){const heading=document.createElement("p");heading.className="section-title";heading.textContent="届いているフレンド申請";incoming.appendChild(heading);data.incoming.forEach(person=>{const row=document.createElement("p");row.textContent=person.name+" ";const button=document.createElement("button");button.textContent="承認する";button.style.minHeight="34px";button.onclick=()=>socket.send(JSON.stringify({type:"friend_accept",fromId:person.id}));row.appendChild(button);incoming.appendChild(row);});}}\nfunction showInvite(invite){const area=$("inviteNotice");area.innerHTML="";const p=document.createElement("p");p.textContent=invite.fromName+"さんから対戦招待が届いたよ！ ";const button=document.createElement("button");button.textContent="対戦に参加";button.onclick=()=>socket.send(JSON.stringify({type:"accept_invite",code:invite.code}));p.appendChild(button);area.appendChild(p);}\n$("searchFriends").onclick=()=>{const query=$("friendSearch").value.trim();if(!query){setStatus("検索する名前を入力してね。");return;}if(socket?.readyState===1)socket.send(JSON.stringify({type:"search_users",query}));};\n$("friendSearch").addEventListener("keydown",e=>{if(e.key==="Enter")$("searchFriends").click();});\nfunction updateScore(id,value,boxId,oldValue){
  $(id).textContent=value;
  if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
 }
