@@ -69,9 +69,9 @@ async function sendFriends(user) {
 }
 function makeQuestion(mode = "beginner") {
   if (mode === "intermediate") {
-    const a = Math.floor(Math.random() * 800) + 100;
-    const b = Math.floor(Math.random() * 800) + 100;
-    const c = Math.floor(Math.random() * 90) + 10;
+    const a = Math.floor(Math.random() * 90) + 10;
+    const b = Math.floor(Math.random() * 90) + 10;
+    const c = Math.floor(Math.random() * 9) + 1;
     const subtract = Math.random() < 0.5;
     const answer = subtract ? a + b - c : a + b + c;
     return { text: subtract ? `${a} + ${b} - ${c}` : `${a} + ${b} + ${c}`, answer };
@@ -100,12 +100,70 @@ function publicRoom(room) {
     mode: room.mode || "beginner",
     speechNumbers: room.question?.speechNumbers || null,
     question: room.question ? room.question.text : null,
-    status: room.status
+    status: room.status,
+    questionSeconds: room.questionSeconds ?? null,
+    playerMistakes: room.players.map(p => p.mistakes || 0),
+    playerTimeLeft: room.players.map(p => p.timeLeft ?? 60),
+    playerDone: room.players.map(p => !!p.done),
+    playerAnswered: room.players.map(p => !!p.answeredThisQuestion)
   };
 }
 function broadcast(room) {
   const state = publicRoom(room);
   room.players.forEach(p => send(p.ws, state));
+}
+function startBattle(room) {
+  room.status = "playing";
+  room.round = 1;
+  room.question = makeQuestion("intermediate");
+  room.questionSeconds = 30;
+  room.players.forEach(p => { p.score=0; p.mistakes=0; p.timeLeft=60; p.done=false; p.answeredThisQuestion=false; });
+  broadcast(room);
+  if (room.battleTimer) clearInterval(room.battleTimer);
+  room.battleTimer = setInterval(() => {
+    if (rooms.get(room.code) !== room || room.status !== "playing") { clearInterval(room.battleTimer); return; }
+    if (room.mode === "marathonBattle") {
+      room.questionSeconds = Math.max(0, room.questionSeconds - 1);
+      if (room.questionSeconds <= 0) {
+        room.players.forEach(p => {
+          if (!p.done && !p.answeredThisQuestion) {
+            p.mistakes = (p.mistakes || 0) + 1;
+            if (p.mistakes >= 3) p.done = true;
+            p.answeredThisQuestion = true;
+          }
+        });
+        if (room.players.every(p => p.done)) { finishBattle(room); return; }
+        advanceBattleQuestion(room);
+        return;
+      }
+    } else {
+      room.players.forEach(p => {
+        if (!p.done) {
+          p.timeLeft = Math.max(0, (p.timeLeft ?? 60) - 1);
+          if (p.timeLeft <= 0) p.done = true;
+        }
+      });
+      if (room.players.every(p => p.done)) { finishBattle(room); return; }
+      if (room.players.filter(p => !p.done).every(p => p.answeredThisQuestion)) advanceBattleQuestion(room);
+    }
+    broadcast(room);
+  }, 1000);
+}
+function advanceBattleQuestion(room) {
+  if (room.players.every(p => p.done)) { finishBattle(room); return; }
+  room.round = (room.round || 0) + 1;
+  room.question = makeQuestion("intermediate");
+  room.questionSeconds = 30;
+  room.players.forEach(p => { if (!p.done) p.answeredThisQuestion=false; });
+  broadcast(room);
+}
+function finishBattle(room) {
+  room.status = "finished";
+  if (room.battleTimer) { clearInterval(room.battleTimer); room.battleTimer=null; }
+  const high = Math.max(...room.players.map(p => p.score));
+  const leaders = room.players.map((p,i) => p.score===high?i:-1).filter(i=>i>=0);
+  const winner = leaders.length===1?leaders[0]:-1;
+  room.players.forEach(p => send(p.ws, {type:"finished",names:room.players.map(x=>x.name),scores:room.players.map(x=>x.score),winner}));
 }
 function startRound(room) {
   room.round++;
@@ -131,6 +189,7 @@ function leaveRoom(ws) {
   const room = rooms.get(ws.roomCode);
   ws.roomCode = null;
   if (!room) return;
+  if (room.battleTimer) { clearInterval(room.battleTimer); room.battleTimer=null; }
   room.players.forEach(p => { if (p.ws !== ws) send(p.ws, {type:"opponent_left"}); });
   rooms.delete(room.code);
 }
@@ -264,11 +323,13 @@ wss.on("connection", ws => {
       }
       leaveRoom(ws);
       const playerIndex = room.players.length;
-      room.players.push({ws, name:user.name, score:0});
+      room.players.push({ws, name:user.name, score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false});
       ws.roomCode = room.code;
       send(ws, {type:"joined", code:room.code, playerIndex});
-      if (room.status === "waiting" && room.players.length >= 2) startRound(room);
-      else broadcast(room);
+      if (room.status === "waiting" && room.players.length >= 2) {
+        if (room.mode === "marathonBattle" || room.mode === "timeBattle") startBattle(room);
+        else startRound(room);
+      } else broadcast(room);
       return;
     }
 
@@ -281,8 +342,8 @@ wss.on("connection", ws => {
       leaveRoom(ws);
       let code;
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
-      const mode = ["beginner","intermediate","reading"].includes(msg.mode) ? msg.mode : "beginner";
-      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
+      const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
+      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
       send(ws, {type:"joined", code, playerIndex:0});
       broadcast(room);
@@ -294,8 +355,8 @@ wss.on("connection", ws => {
       leaveRoom(ws);
       let code;
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
-      const mode = ["beginner","intermediate","reading"].includes(msg.mode) ? msg.mode : "beginner";
-      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
+      const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
+      const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
       send(ws, {type:"joined", code, playerIndex:0}); broadcast(room);
     } else if (msg.type === "join") {
@@ -306,16 +367,42 @@ wss.on("connection", ws => {
       }
       leaveRoom(ws);
       const playerIndex = room.players.length;
-      room.players.push({ws, name:cleanName(msg.name), score:0});
+      room.players.push({ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false});
       ws.roomCode = room.code;
       send(ws, {type:"joined", code:room.code, playerIndex});
-      if (room.status === "waiting" && room.players.length >= 2) startRound(room);
-      else broadcast(room);
+      if (room.status === "waiting" && room.players.length >= 2) {
+        if (room.mode === "marathonBattle" || room.mode === "timeBattle") startBattle(room);
+        else startRound(room);
+      } else broadcast(room);
     } else if (msg.type === "answer") {
       const room = rooms.get(ws.roomCode);
-      if (!room || room.status !== "playing" || !room.question || room.roundWinner !== null && room.roundWinner !== undefined) return;
+      if (!room || room.status !== "playing" || !room.question) return;
       const idx = room.players.findIndex(p => p.ws === ws);
       if (idx < 0) return;
+      if (room.mode === "marathonBattle" || room.mode === "timeBattle") {
+        const player = room.players[idx];
+        if (player.done || player.answeredThisQuestion) return;
+        if (Number(msg.answer) !== room.question.answer) {
+          if (room.mode === "marathonBattle") {
+            player.mistakes = (player.mistakes || 0) + 1;
+            if (player.mistakes >= 3) player.done = true;
+          } else {
+            player.timeLeft = Math.max(0, (player.timeLeft ?? 60) - 5);
+            if (player.timeLeft <= 0) player.done = true;
+          }
+          send(ws, {type:"answer_result",correct:false,message:room.mode==="marathonBattle"?"不正解！ミスが1回増えたよ。":"不正解！残り時間が5秒減ったよ。"});
+          if (room.players.every(p => p.done)) finishBattle(room);
+          else broadcast(room);
+          return;
+        }
+        player.score += 1;
+        player.answeredThisQuestion = true;
+        send(ws, {type:"answer_result",correct:true,message:"正解！"});
+        if (room.players.every(p => p.done || p.answeredThisQuestion)) advanceBattleQuestion(room);
+        else broadcast(room);
+        return;
+      }
+      if (room.roundWinner !== null && room.roundWinner !== undefined) return;
       if (Number(msg.answer) !== room.question.answer) {
         send(ws, {type:"answer_result", correct:false, message:"ざんねん！不正解。もう一度挑戦！"});
         return;
