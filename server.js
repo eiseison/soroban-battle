@@ -340,7 +340,7 @@ wss.on("connection", ws => {
         send(ws, {type:"notice", message:"友達がオンラインではないみたい。オンラインになってから招待してね。"}); return;
       }
       const code = String(msg.code || "").trim();
-      if (!/^(?:[1-9]|[1-9]\\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
+      if (!/^(?:[1-9]|[1-9]\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
       if (rooms.has(code)) { send(ws, {type:"error", message:"その番号は使用中だよ。別の番号にしてね。"}); return; }
       leaveRoom(ws);
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
@@ -354,7 +354,7 @@ wss.on("connection", ws => {
     }
     if (msg.type === "create") {
       const code = String(msg.code || "").trim();
-      if (!/^(?:[1-9]|[1-9]\\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
+      if (!/^(?:[1-9]|[1-9]\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
       if (rooms.has(code)) { send(ws, {type:"error", message:"その番号は使用中だよ。別の番号にしてね。"}); return; }
       leaveRoom(ws);
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
