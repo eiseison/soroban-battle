@@ -51,7 +51,8 @@ header{grid-area:header;position:relative}
 .intro-character-name{font-size:.76rem;color:#e1eaff;font-weight:700}
 .intro-name{font-size:clamp(1rem,2.8vw,1.45rem);font-weight:950;overflow-wrap:anywhere;margin-top:8px;text-shadow:0 2px 5px #10244c}
 .intro-achievement{display:block;margin:12px auto 0;padding:8px 9px;border:1px solid #ffe69a;border-radius:12px;background:linear-gradient(100deg,#fff1b9,#ffda68);color:#47330b;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
-.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e1eaff;font-weight:650}\n.intro-title{display:block;margin:8px auto 0;padding:7px 9px;border:1px solid #b9d8ff;border-radius:10px;background:#dcecff;color:#193a68;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e1eaff;font-weight:650}
+.intro-title{display:block;margin:8px auto 0;padding:7px 9px;border:1px solid #b9d8ff;border-radius:10px;background:#dcecff;color:#193a68;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
 #battleIntroVs{font-size:clamp(2.3rem,8vw,4.2rem);font-weight:1000;letter-spacing:.14em;color:#ffe17b;text-shadow:0 5px 0 #a94c39,0 8px 18px #0007;line-height:1}
 #battleIntroHint{color:#e4edff;font-size:.95rem;margin:12px 0}
 #battleIntroStart{min-height:48px;padding:0 34px;border:0;border-radius:999px;background:#ffe17b;color:#27395b;font-weight:950;font-size:1rem;box-shadow:0 5px 0 #c58a36;cursor:pointer}
@@ -528,7 +529,8 @@ function showBattleIntro(cards){
 }
 
 function showStarterCharacterPicker(){const names=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];let choice=0;const grid=$("starterCharacterGrid");grid.innerHTML="";names.forEach((name,i)=>{const b=document.createElement("button");b.type="button";b.className="starter-choice"+(i===0?" selected":"");const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=name;const label=document.createElement("span");label.textContent=name;const kind=document.createElement("small");kind.textContent=[0,1,3,4,5,7].includes(i)?"かわいい系":"かっこいい系";b.append(img,label,kind);b.onclick=()=>{choice=i;grid.querySelectorAll(".starter-choice").forEach((x,j)=>x.classList.toggle("selected",j===i));$("starterChoose").disabled=false;};grid.appendChild(b);});$("starterChoose").disabled=false;$("starterChoose").onclick=()=>{selectedCharacterId=choice+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:selectedCharacterId}));localStorage.removeItem("sorobanStarterSelectionPending");starterSelectionPending=false;$("starterCharacterModal").classList.remove("show");};$("starterCharacterModal").classList.add("show");}
-\nlet selectedCharacterId=1;
+
+let selectedCharacterId=1;
 function updateSoloProfile(){const avatar=$("soloProfileAvatar");if(avatar)avatar.src="/characters/character-"+selectedCharacterId+".svg";const name=$("soloProfileName");if(name)name.textContent=playerName();}
 function renderMyProfile(p){
  selectedCharacterId=p.characterId||1;updateSoloProfile();
