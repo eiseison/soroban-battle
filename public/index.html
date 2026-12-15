@@ -102,13 +102,14 @@ button.secondary:hover{background:#e1eafb}
  <p class="section-title">1人用トレーニング</p>
  <p class="note" style="text-align:left;margin:0 0 12px">中級の計算問題に挑戦！オンライン対戦とは別に遊べるよ。</p>
  <div class="solo-actions">
-  <button id="startMarathon" type="button">🏃 マラソン（ミス3回で終了）</button>
-  <button id="startTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
+  <button id="selectMarathon" type="button" class="secondary">🏃 マラソン（1問10秒・ミス3回で終了）</button>
+  <button id="selectTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
  </div>
+ <button id="soloStart" type="button" style="width:100%;margin-top:10px" disabled>スタート</button>
  <div class="solo-hud">
   <div class="solo-stat"><span id="soloMainLabel">スコア</span><strong id="soloScore">0</strong></div>
   <div class="solo-stat"><span>ミス</span><strong id="soloMistakes">0 / 3</strong></div>
-  <div class="solo-stat"><span>残り時間</span><strong id="soloTime">--</strong></div>
+  <div class="solo-stat"><span id="soloTimeLabel">1問の残り</span><strong id="soloTime">--</strong></div>
  </div>
  <div id="soloQuestion">モードを選んでスタート！</div>
  <div id="soloAnswerRow">
@@ -246,7 +247,7 @@ function speakReadingNumbers(numbers){
 }
 $("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
 
-let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloTimer=null,soloAnswer=null,soloRunning=false;
+let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloQuestionSeconds=10,soloTimer=null,soloAnswer=null,soloRunning=false,soloSelected=null;
 function makeSoloQuestion(){
  const a=Math.floor(Math.random()*800)+100;
  const b=Math.floor(Math.random()*800)+100;
@@ -257,12 +258,14 @@ function makeSoloQuestion(){
  $("soloAnswer").value="";
  $("soloAnswer").disabled=false;
  $("soloSubmit").disabled=false;
+ if(soloMode==="marathon")soloQuestionSeconds=10;
+ updateSoloHud();
  $("soloAnswer").focus();
 }
 function updateSoloHud(){
  $("soloScore").textContent=soloScore;
  $("soloMistakes").textContent=soloMistakes+" / 3";
- $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":"--";
+ $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":soloMode==="marathon"?soloQuestionSeconds+"秒":"--";
 }
 function endSoloGame(message){
  soloRunning=false;
@@ -273,21 +276,42 @@ function endSoloGame(message){
  $("soloRestart").style.display="block";
  updateSoloHud();
 }
-function startSoloGame(mode){
+function selectSoloMode(mode){
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
- soloMode=mode;soloScore=0;soloMistakes=0;soloSeconds=60;soloRunning=true;
- $("soloMainLabel").textContent="正解数";
- $("soloStatus").textContent=mode==="marathon"?"3回ミスする前に記録を伸ばそう！":"間違えると残り時間が5秒減るよ！";
+ soloRunning=false;soloSelected=mode;soloMode=mode;
+ $("soloStart").disabled=false;
+ $("soloStart").textContent="スタート";
+ $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
+ $("soloQuestion").textContent=mode==="marathon"?"1問10秒！3回ミスでゲームオーバー！":"制限時間60秒！ミスすると5秒減る！";
+ $("soloStatus").textContent="モードを選んだよ。スタートを押してね！";
  $("soloRestart").style.display="none";
- $("soloAnswer").disabled=false;$("soloSubmit").disabled=false;
+ soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=10;updateSoloHud();
+ $("soloMainLabel").textContent="正解数";
+ $("soloTimeLabel").textContent=mode==="marathon"?"1問の残り":"残り時間";
+}
+function startSoloGame(){
+ if(!soloSelected)return;
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ soloMode=soloSelected;soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=10;soloRunning=true;
+ $("soloStart").disabled=true;
+ $("soloStatus").textContent=soloMode==="marathon"?"1問10秒！時間切れもミス1回だよ！":"60秒勝負！間違えると5秒減るよ！";
+ $("soloRestart").style.display="none";
  updateSoloHud();makeSoloQuestion();
- if(mode==="time"){
-  soloTimer=setInterval(()=>{
-   if(!soloRunning)return;
+ soloTimer=setInterval(()=>{
+  if(!soloRunning)return;
+  if(soloMode==="time"){
    soloSeconds=Math.max(0,soloSeconds-1);updateSoloHud();
    if(soloSeconds<=0)endSoloGame("時間切れ！");
-  },1000);
- }
+  }else{
+   soloQuestionSeconds=Math.max(0,soloQuestionSeconds-1);updateSoloHud();
+   if(soloQuestionSeconds<=0){
+    soloMistakes++;updateSoloHud();
+    if(soloMistakes>=3){endSoloGame("時間切れ！");return;}
+    $("soloStatus").textContent="時間切れ！ミス "+soloMistakes+" 回目。次の問題！";
+    makeSoloQuestion();
+   }
+  }
+ },1000);
 }
 function submitSoloAnswer(){
  if(!soloRunning||$("soloAnswer").value.trim()==="")return;
@@ -306,11 +330,12 @@ function submitSoloAnswer(){
   $("soloAnswer").value="";$("soloAnswer").focus();
  }
 }
-$("startMarathon").onclick=()=>startSoloGame("marathon");
-$("startTimeAttack").onclick=()=>startSoloGame("time");
+$("selectMarathon").onclick=()=>selectSoloMode("marathon");
+$("selectTimeAttack").onclick=()=>selectSoloMode("time");
+$("soloStart").onclick=startSoloGame;
 $("soloSubmit").onclick=submitSoloAnswer;
 $("soloAnswer").addEventListener("keydown",e=>{if(e.key==="Enter")submitSoloAnswer();});
-$("soloRestart").onclick=()=>startSoloGame(soloMode||"marathon");
+$("soloRestart").onclick=()=>{selectSoloMode(soloMode||"marathon");startSoloGame();};
 
 connect();
 </script>
