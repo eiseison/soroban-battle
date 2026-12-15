@@ -73,7 +73,7 @@ button.secondary:hover{background:#e1eafb}
   <input id="code" inputmode="numeric" autocomplete="off" placeholder="6桁のコード" maxlength="6" aria-label="6桁のルームコード">
   <button id="join" class="secondary">参加する</button>
  </div>
- <p class="roomline">ルームコード：<strong id="room">---</strong></p>
+ <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
 </section>
 <section class="panel game">
  <div class="game-top"><span>対戦状況</span><strong id="round">0 / 10 問</strong></div>
@@ -90,6 +90,7 @@ button.secondary:hover{background:#e1eafb}
  <p id="result" aria-live="polite"></p>
  <p class="note">相手と自分の両方が回答すると、次の問題に進みます。</p>
 </section>
+<section class="panel"><p class="section-title">称号・実績</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
 <section class="panel"><p class="section-title">最近の対戦</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
 <script>
@@ -97,7 +98,8 @@ const $=id=>document.getElementById(id);
 let socket, playerIndex=-1, scores=[0,0], canAnswer=false, previousScores=[0,0], savedResult=false;
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
-function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});}
+function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});renderAchievements(wins,history.length);}
+function renderAchievements(wins,total){const items=[];if(total>=1)items.push("初対戦：はじめての試合を完了");if(wins>=1)items.push("初勝利：はじめて勝った");if(wins>=5)items.push("勝利コレクター：5勝達成");if(total>=10)items.push("バトル好き：10試合達成");$("titleText").textContent=wins>=10?"そろばんマスター":wins>=5?"勝利コレクター":wins>=1?"チャレンジャー":"見習いプレイヤー";$("achievementList").innerHTML="";(items.length?items:["対戦をして実績を解除しよう！"]).forEach(item=>{const li=document.createElement("li");li.textContent=item;$("achievementList").appendChild(li);});}
 renderHistory();
 $("playerName").value=savedName;
 function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
@@ -142,6 +144,7 @@ function updateScore(id,value,boxId,oldValue){
  if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
 }
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
+$("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^\d{6}$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
 $("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"create",name:playerName()}));}};
 $("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
 $("send").onclick=submitAnswer;
