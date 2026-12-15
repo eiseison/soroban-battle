@@ -302,6 +302,25 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 #gamePanel{display:none}
 #gamePanel.match-active{display:block}
 
+/* Solo training status appears only after the training session starts */
+#soloPanel .solo-hud,
+#soloPanel #soloQuestion,
+#soloPanel #soloAnswerRow,
+#soloPanel #soloStatus,
+#soloPanel #soloRestart{display:none}
+#soloPanel.solo-active .solo-hud,
+#soloPanel.solo-active #soloQuestion,
+#soloPanel.solo-active #soloAnswerRow,
+#soloPanel.solo-active #soloStatus{display:flex}
+#soloPanel.solo-active .solo-hud{display:grid}
+#soloPanel.solo-active #soloQuestion,
+#soloPanel.solo-active #soloStatus{display:block}
+#soloPanel.solo-finished .solo-hud,
+#soloPanel.solo-finished #soloQuestion,
+#soloPanel.solo-finished #soloStatus,
+#soloPanel.solo-finished #soloRestart{display:block}
+#soloPanel.solo-finished .solo-hud{display:grid}
+
 /* Finish dark styling for mode selector and solo-training surfaces */
 #gameMode,#tournamentMode{background:#0b1422!important;color:#edf4ff!important;border:1px solid #3989e8!important}
 #gameMode option,#tournamentMode option{background:#0b1422;color:#edf4ff}
@@ -708,6 +727,7 @@ function updateSoloHud(){
  $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":soloMode==="marathon"?soloQuestionSeconds+"秒":"--";
 }
 function endSoloGame(message){
+ $("soloPanel").classList.remove("solo-active");$("soloPanel").classList.add("solo-finished");
  soloRunning=false;
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
@@ -718,6 +738,7 @@ function endSoloGame(message){
  updateSoloHud();
 }
 function selectSoloMode(mode){
+ $("soloPanel").classList.remove("solo-active","solo-finished");
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  soloRunning=false;soloSelected=mode;soloMode=mode;
  $("soloStart").disabled=false;
@@ -732,6 +753,7 @@ function selectSoloMode(mode){
 }
 function startSoloGame(){
  if(!soloSelected)return;
+ $("soloPanel").classList.add("solo-active");$("soloPanel").classList.remove("solo-finished");
  if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
  soloMode=soloSelected;soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;soloRunning=true;
  $("soloStart").disabled=true;
