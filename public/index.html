@@ -94,7 +94,7 @@ button.secondary:hover{background:#e1eafb}
  <p class="section-title" style="margin-top:20px">対戦ルーム</p>
  <div class="row">
   <button id="create">ルームを作る</button>
-  <input id="code" inputmode="numeric" autocomplete="off" placeholder="6桁のコード" maxlength="6" aria-label="6桁のルームコード">
+  <input id="code" type="number" inputmode="numeric" min="1" max="99" step="1" autocomplete="off" placeholder="1〜99" aria-label="1から99のルームコード">
   <button id="join" class="secondary">参加する</button>
  </div>
  <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
@@ -110,7 +110,7 @@ button.secondary:hover{background:#e1eafb}
   <button id="onlineMarathon" type="button">🏃 マラソンをオンライン対戦</button>
   <button id="onlineTimeAttack" type="button">⏱ タイムアタックをオンライン対戦</button>
  </div>
- <p class="note" style="margin-top:8px">オンライン対戦はルームを作成して、上の6桁コードを友達に送ってね。参加する人はコードを入力！</p>
+ <p class="note" style="margin-top:8px">オンライン対戦はルームを作成して、上に表示される1〜99のルーム番号を友達に送ってね。参加する人は番号を入力！</p>
  <div id="soloRecords" class="solo-records" aria-live="polite">🏆 マラソン最高記録：0問　｜　タイムアタック最高記録：0問</div>
  <button id="soloStart" type="button" style="width:100%;margin-top:10px" disabled>スタート</button>
  <div class="solo-hud">
@@ -241,9 +241,9 @@ function renderScores(names,values){
 }
 function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
-$("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^\d{6}$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
+$("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
 $("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;lastSpokenRound=-1;socket.send(JSON.stringify({type:"create",name:playerName(),mode:$("gameMode").value}));}};
-$("join").onclick=()=>{const code=$("code").value.trim();lastSpokenRound=-1;if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
+$("join").onclick=()=>{const code=$("code").value.trim();lastSpokenRound=-1;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("1〜99のルーム番号を入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
 $("send").onclick=submitAnswer;
 $("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submitAnswer();});
 function submitAnswer(){if(canAnswer&&socket?.readyState===1&&$("answer").value.trim()!==""){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));setAnswerEnabled(false);setStatus("回答を送信したよ。相手の回答を待っています。",true);}}
