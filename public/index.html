@@ -43,7 +43,12 @@ button.secondary:hover{background:#e1eafb}
 .scorebox strong{display:block;font-size:1.8rem;margin-top:2px;font-variant-numeric:tabular-nums}
 .scorebox.bump strong{animation:bump .35s ease}
 @keyframes bump{0%{transform:scale(1)}45%{transform:scale(1.18);color:var(--blue)}100%{transform:scale(1)}}
-.question-wrap{text-align:center;padding:22px 8px 18px}
+.question-wrap{text-align:center;padding:22px 8px 18px;border-radius:14px;transition:background .2s}
+.question-wrap.intermediate{background:#fff3e4;border:1px solid #ffd29b}
+.question-wrap.reading{background:#eef5ff;border:1px solid #cbdcff}
+#modeLabel{display:inline-block;padding:5px 10px;border-radius:999px;background:#edf2fb;color:#38558d;font-size:.82rem;font-weight:750;margin-bottom:10px}
+.question-wrap.intermediate #modeLabel{background:#ffe0b8;color:#98520c}
+#repeatReading{display:none;margin:10px auto 0;min-height:38px}
 #question{font-size:clamp(1.7rem,6vw,2.5rem);font-weight:750;min-height:1.5em;letter-spacing:.02em}
 #question.reveal{animation:reveal .28s ease}
 @keyframes reveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
@@ -67,6 +72,9 @@ button.secondary:hover{background:#e1eafb}
  <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
  <p class="section-title" style="margin-top:20px">プレイヤー名</p>
  <div class="row"><input id="playerName" maxlength="16" autocomplete="nickname" placeholder="プレイヤー名（16文字まで）" aria-label="プレイヤー名"></div>
+ <p class="section-title" style="margin-top:20px">ゲームモード（ルームを作る人が選択）</p>
+ <div class="row"><select id="gameMode" aria-label="ゲームモード" style="min-height:46px;border:1px solid #d7deea;border-radius:11px;padding:0 12px;background:white;color:var(--ink);width:100%;font:inherit"><option value="beginner">初級：通常問題・1点</option><option value="intermediate">中級：少し難しい問題・2点</option><option value="reading">読み上げ算：音声を聞いて答える・1点</option></select></div>
+ <p class="note" style="text-align:left;margin-top:7px">参加する人には、ルーム作成者が選んだモードが自動で適用されるよ。</p>
  <p class="section-title" style="margin-top:20px">対戦ルーム</p>
  <div class="row">
   <button id="create">ルームを作る</button>
@@ -83,7 +91,7 @@ button.secondary:hover{background:#e1eafb}
   <div class="scorebox"><span>自分の得点</span><strong>0</strong></div>
   <div class="scorebox"><span>相手の得点</span><strong>0</strong></div>
  </div>
- <div class="question-wrap"><div id="question" aria-live="polite">相手の参加を待っています</div></div>
+ <div class="question-wrap" id="questionWrap"><div id="modeLabel">初級</div><div id="question" aria-live="polite">相手の参加を待っています</div><button id="repeatReading" class="secondary" type="button">もう一度聞く</button></div>
  <div class="answer-row">
   <input id="answer" type="number" inputmode="numeric" placeholder="答えを入力" aria-label="答え" disabled>
   <button id="send" disabled>回答する</button>
@@ -96,7 +104,7 @@ button.secondary:hover{background:#e1eafb}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false;
+let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner";
 let userId=localStorage.getItem("sorobanUserId")||"";
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
@@ -130,18 +138,24 @@ function connect(){
    $("round").textContent=m.overtime?`延長戦 ${m.round-m.totalRounds}問目`:`${m.round} / ${m.totalRounds} 問`;
    $("progressbar").style.width=m.overtime?"100%":`${(m.round/m.totalRounds)*100}%`;
    setStatus(m.players>=2?"対戦中！":"相手の参加を待っています",true);
+   currentMode=m.mode||"beginner";
+   const modeNames={beginner:"初級",intermediate:"中級・2点",reading:"読み上げ算"};
+   $("modeLabel").textContent=modeNames[currentMode]||"初級";
+   $("questionWrap").className="question-wrap "+(currentMode==="intermediate"?"intermediate":currentMode==="reading"?"reading":"");
+   $("repeatReading").style.display=currentMode==="reading"?"block":"none";
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
-    $("question").textContent=m.question;$("question").classList.add("reveal");
+    $("question").textContent=currentMode==="reading"?"読み上げを聞いて答えよう":m.question;$("question").classList.add("reveal");
+    if(currentMode==="reading" && Array.isArray(m.speechNumbers) && lastSpokenRound!==m.round){lastSpokenRound=m.round;speakReadingNumbers(m.speechNumbers);}
     $("answer").value="";$("result").textContent="";$("result").className="";
     if(m.roundWinner!==null && m.roundWinner!==undefined){
-     showFeedback(m.roundWinner===playerIndex?"正解！！1ポイントゲット！":"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
+     showFeedback(m.roundWinner===playerIndex?(currentMode==="intermediate"?"正解！！2ポイントゲット！":"正解！！1ポイントゲット！"):"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
      setAnswerEnabled(false);
     }else if(m.overtime){
      showFeedback(m.deuceStarted?"デュース！！ 2点差で決着！":"デュース中！ 2点差で決着！","good");
      setAnswerEnabled(true);
     }else{
-     $("result").textContent="早押し勝負！先に正解した人が1点！";
+     $("result").textContent=currentMode==="intermediate"?"中級問題！先に正解した人が2点！":currentMode==="reading"?"読み上げ算！聞き取って答えよう！":"早押し勝負！先に正解した人が1点！";
      setAnswerEnabled(true);
     }
    }else setAnswerEnabled(false);
@@ -173,11 +187,19 @@ function renderScores(names,values){
 function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
 function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
 $("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^\d{6}$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
-$("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"create",name:playerName()}));}};
-$("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
+$("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;lastSpokenRound=-1;socket.send(JSON.stringify({type:"create",name:playerName(),mode:$("gameMode").value}));}};
+$("join").onclick=()=>{const code=$("code").value.trim();lastSpokenRound=-1;if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
 $("send").onclick=submitAnswer;
 $("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submitAnswer();});
 function submitAnswer(){if(canAnswer&&socket?.readyState===1&&$("answer").value.trim()!==""){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));setAnswerEnabled(false);setStatus("回答を送信したよ。相手の回答を待っています。",true);}}
+function speakReadingNumbers(numbers){
+ if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){ $("question").textContent="このブラウザでは音声読み上げが使えないよ"; return; }
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(numbers.map(n=>String(n)).join("、 "));
+ utterance.lang="ja-JP";utterance.rate=0.82;utterance.pitch=1;
+ window.speechSynthesis.speak(utterance);
+}
+$("repeatReading").onclick=()=>{if(currentMode==="reading" && socket?.readyState===1){/* replay the current prompt from the latest state */socket.send(JSON.stringify({type:"repeat_reading"}));}};
 connect();
 </script>
 </body>
