@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
+const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 3000;
 const publicDir = path.resolve(__dirname, "public");
@@ -27,6 +28,22 @@ const wss = new WebSocket.Server({ server });
 const rooms = new Map();
 const users = new Map();
 const rounds = 10;
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }) : null;
+async function initDatabase() {
+  if (!pool) return;
+  await pool.query("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL)");
+  await pool.query("CREATE TABLE IF NOT EXISTS friendships (user_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, friend_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, status TEXT NOT NULL, PRIMARY KEY (user_id, friend_id))");
+}
+async function loadRelations(user) {
+  if (!pool) return;
+  const a = await pool.query("SELECT friend_id FROM friendships WHERE user_id=$1 AND status='accepted'", [user.id]);
+  const i = await pool.query("SELECT user_id FROM friendships WHERE friend_id=$1 AND status='pending'", [user.id]);
+  const o = await pool.query("SELECT friend_id FROM friendships WHERE user_id=$1 AND status='pending'", [user.id]);
+  user.friends = new Set(a.rows.map(x => x.friend_id));
+  user.incoming = new Set(i.rows.map(x => x.user_id));
+  user.outgoing = new Set(o.rows.map(x => x.friend_id));
+}
+async function saveFriendPair(a,b,status) { if (pool) await pool.query("INSERT INTO friendships (user_id,friend_id,status) VALUES ($1,$2,$3) ON CONFLICT (user_id,friend_id) DO UPDATE SET status=EXCLUDED.status", [a,b,status]); }
 
 function send(ws, data) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -100,13 +117,14 @@ function refreshFriends(user) {
   }
 }
 wss.on("connection", ws => {
-  ws.on("message", raw => {
+  ws.on("message", async raw => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg !== "object") return;
-
+    try {
     if (msg.type === "register") {
       const id = String(msg.userId || "").slice(0, 80) || crypto.randomUUID();
+      if (pool) await pool.query("INSERT INTO players (id,name) VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name", [id, cleanName(msg.name)]);
       let user = users.get(id);
       if (!user) {
         user = {id, name:cleanName(msg.name), ws, friends:new Set(), incoming:new Set(), outgoing:new Set()};
@@ -117,6 +135,7 @@ wss.on("connection", ws => {
         user.ws = ws;
       }
       ws.userId = id;
+      await loadRelations(user);
       send(ws, {type:"registered", userId:id, name:user.name});
       sendFriends(user);
       return;
@@ -141,11 +160,14 @@ wss.on("connection", ws => {
       if (target.outgoing.has(user.id)) {
         target.outgoing.delete(user.id); user.incoming.delete(target.id);
         user.friends.add(target.id); target.friends.add(user.id);
+        await saveFriendPair(user.id, target.id, "accepted");
+        await saveFriendPair(target.id, user.id, "accepted");
         send(target.ws, {type:"notice", message:`${user.name}さんとフレンドになりました！`});
         send(ws, {type:"notice", message:`${target.name}さんとフレンドになりました！`});
         refreshFriends(user); refreshFriends(target); return;
       }
       user.outgoing.add(target.id); target.incoming.add(user.id);
+      await saveFriendPair(user.id, target.id, "pending");
       send(target.ws, {type:"notice", message:`${user.name}さんからフレンド申請が届きました。`});
       send(target.ws, {type:"friend_request_received", from:publicUser(user)});
       send(ws, {type:"notice", message:`${target.name}さんにフレンド申請を送りました。相手の承認を待とう！`});
@@ -157,6 +179,9 @@ wss.on("connection", ws => {
       if (!from || !user.incoming.has(from.id)) return;
       user.incoming.delete(from.id); from.outgoing.delete(user.id);
       user.friends.add(from.id); from.friends.add(user.id);
+      if (pool) await pool.query("DELETE FROM friendships WHERE user_id=$1 AND friend_id=$2", [from.id, user.id]);
+      await saveFriendPair(user.id, from.id, "accepted");
+      await saveFriendPair(from.id, user.id, "accepted");
       send(from.ws, {type:"notice", message:`${user.name}さんが申請を承認しました！`});
       send(user.ws, {type:"notice", message:`${from.name}さんとフレンドになりました！`});
       refreshFriends(user); refreshFriends(from); return;
@@ -216,6 +241,10 @@ wss.on("connection", ws => {
         }, 1200);
       }
     }
+    } catch (error) {
+      console.error("Message handler error:", error);
+      send(ws, {type:"notice", message:"処理中にエラーが起きました。もう一度試してね。"});
+    }
   });
   ws.on("close", () => {
     leaveRoom(ws);
@@ -229,4 +258,4 @@ wss.on("connection", ws => {
     }
   });
 });
-server.listen(PORT, () => console.log(`Soroban Battle server listening on ${PORT}`));
+initDatabase().then(() => server.listen(PORT, () => console.log('Soroban Battle server listening on ' + PORT))).catch(error => { console.error('Database initialization failed:', error); process.exit(1); });
