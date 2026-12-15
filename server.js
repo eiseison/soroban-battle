@@ -80,6 +80,7 @@ function publicRoom(room) {
     names: room.players.map(p => p.name),
     scores: room.players.map(p => p.score),
     answered: room.players.map((p, i) => room.answered.has(i)),
+    roundWinner: room.roundWinner ?? null,
     round: room.round,
     totalRounds: rounds,
     question: room.question ? room.question.text : null,
@@ -94,6 +95,7 @@ function startRound(room) {
   room.round++;
   room.question = makeQuestion();
   room.answered = new Set();
+  room.roundWinner = null;
   room.status = "playing";
   broadcast(room);
 }
@@ -258,18 +260,22 @@ wss.on("connection", ws => {
       send(ws, {type:"joined", code:room.code, playerIndex:1}); startRound(room);
     } else if (msg.type === "answer") {
       const room = rooms.get(ws.roomCode);
-      if (!room || room.status !== "playing" || !room.question) return;
+      if (!room || room.status !== "playing" || !room.question || room.roundWinner !== null && room.roundWinner !== undefined) return;
       const idx = room.players.findIndex(p => p.ws === ws);
-      if (idx < 0 || room.answered.has(idx)) return;
-      room.answered.add(idx);
-      if (Number(msg.answer) === room.question.answer) room.players[idx].score++;
-      broadcast(room);
-      if (room.answered.size === 2) {
-        if (room.round >= rounds) finishRoom(room);
-        else setTimeout(() => {
-          if (rooms.get(room.code) === room && room.status === "playing") startRound(room);
-        }, 1200);
+      if (idx < 0) return;
+      if (Number(msg.answer) !== room.question.answer) {
+        send(ws, {type:"answer_result", correct:false, message:"不正解！もう一度挑戦！"});
+        return;
       }
+      // The first correct answer wins the round; the first message processed by the server gets the point.
+      room.roundWinner = idx;
+      room.players[idx].score++;
+      room.answered = new Set([0, 1]);
+      broadcast(room);
+      if (room.round >= rounds) finishRoom(room);
+      else setTimeout(() => {
+        if (rooms.get(room.code) === room && room.status === "playing" && room.roundWinner === idx) startRound(room);
+      }, 1400);
     }
     } catch (error) {
       console.error("Message handler error:", error);
