@@ -165,24 +165,30 @@ wss.on("connection", ws => {
     }
     if (msg.type === "friend_request") {
       if (!user) return;
-      const target = users.get(String(msg.targetId || ""));
-      if (!target || target.id === user.id || user.friends.has(target.id)) {
-        send(ws, {type:"notice", message:"そのプレイヤーは申請できません。"}); return;
+      const targetId = String(msg.targetId || "").slice(0,80);
+      const target = users.get(targetId);
+      let targetName = target ? target.name : null;
+      if (pool && !targetName) { const found = await pool.query("SELECT name FROM players WHERE id=$1", [targetId]); targetName = found.rows[0]?.name || null; }
+      if (!targetName || targetId === user.id || user.friends.has(targetId)) { send(ws,{type:"notice",message:"そのプレイヤーは申請できません。"}); return; }
+      let reversePending = !!(target && target.outgoing.has(user.id));
+      if (pool) {
+        const reverse = await pool.query("SELECT 1 FROM friendships WHERE user_id=$1 AND friend_id=$2 AND status='pending'", [targetId,user.id]);
+        reversePending = !!reverse.rowCount;
+        if (reversePending) {
+          await pool.query("DELETE FROM friendships WHERE user_id=$1 AND friend_id=$2", [targetId,user.id]);
+          await saveFriendPair(user.id,targetId,"accepted");
+          await saveFriendPair(targetId,user.id,"accepted");
+        } else { await saveFriendPair(user.id,targetId,"pending"); }
+      } else if (!target) { send(ws,{type:"notice",message:"相手がオンラインのときに申請できるよ。"}); return; }
+      if (reversePending) {
+        user.friends.add(targetId); user.outgoing.delete(targetId); user.incoming.delete(targetId);
+        if (target) { target.friends.add(user.id); target.outgoing.delete(user.id); target.incoming.delete(user.id); send(target.ws,{type:"notice",message:user.name+"さんとフレンドになりました！"}); refreshFriends(target); }
+        await loadRelations(user);
+        send(ws,{type:"notice",message:targetName+"さんとフレンドになりました！"}); refreshFriends(user); return;
       }
-      if (target.outgoing.has(user.id)) {
-        target.outgoing.delete(user.id); user.incoming.delete(target.id);
-        user.friends.add(target.id); target.friends.add(user.id);
-        await saveFriendPair(user.id, target.id, "accepted");
-        await saveFriendPair(target.id, user.id, "accepted");
-        send(target.ws, {type:"notice", message:`${user.name}さんとフレンドになりました！`});
-        send(ws, {type:"notice", message:`${target.name}さんとフレンドになりました！`});
-        refreshFriends(user); refreshFriends(target); return;
-      }
-      user.outgoing.add(target.id); target.incoming.add(user.id);
-      await saveFriendPair(user.id, target.id, "pending");
-      send(target.ws, {type:"notice", message:`${user.name}さんからフレンド申請が届きました。`});
-      send(target.ws, {type:"friend_request_received", from:publicUser(user)});
-      send(ws, {type:"notice", message:`${target.name}さんにフレンド申請を送りました。相手の承認を待とう！`});
+      user.outgoing.add(targetId);
+      if (target) { target.incoming.add(user.id); send(target.ws,{type:"notice",message:user.name+"さんからフレンド申請が届きました。"}); send(target.ws,{type:"friend_request_received",from:publicUser(user)}); }
+      send(ws,{type:"notice",message:targetName+"さんにフレンド申請を送りました。相手の承認を待とう！"});
       sendFriends(user); return;
     }
     if (msg.type === "friend_accept") {
