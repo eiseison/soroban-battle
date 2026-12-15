@@ -50,7 +50,7 @@ button.secondary:hover{background:#e1eafb}
 .answer-row{display:flex;gap:9px;max-width:430px;margin:0 auto}
 #answer{flex:1;width:100%;font-size:1.05rem}
 #send{min-width:112px}
-#result{text-align:center;font-weight:750;margin:14px 0 0;min-height:1.5em;color:var(--blue)}
+#result{text-align:center;font-weight:800;font-size:1.12rem;margin:14px 0 0;min-height:1.7em;color:var(--blue);transition:color .2s}#result.feedback{animation:feedbackPop .32s ease}#result.good{color:#16845b}#result.bad{color:#d14b55}@keyframes feedbackPop{0%{opacity:.35;transform:scale(.92)}65%{opacity:1;transform:scale(1.06)}100%{transform:scale(1)}}
 .note{color:var(--muted);font-size:.82rem;text-align:center;margin:13px 0 0}
 @media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
@@ -118,7 +118,7 @@ function connect(){
   if(m.type==="friends"){renderFriends(m);return;}
   if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
   if(m.type==="notice"){setStatus(m.message,true);return;}
-  if(m.type==="answer_result" && !m.correct){$("answer").value="";$("result").textContent=m.message||"不正解！もう一度！";setAnswerEnabled(true);return;}
+  if(m.type==="answer_result" && !m.correct){$("answer").value="";showFeedback(m.message||"ざんねん！不正解。もう一度！","bad");setAnswerEnabled(true);return;}
   if(m.type==="friend_request_received"){setStatus(m.message||"フレンド申請が届いたよ",true);return;}
   if(m.type==="game_invite"){showInvite(m);return;}
   if(m.type==="session_replaced"){setStatus("同じアカウントが別の画面で接続しました。");return;}
@@ -136,9 +136,9 @@ function connect(){
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
-    $("answer").value="";$("result").textContent="";
+    $("answer").value="";$("result").textContent="";$("result").className="";
     if(m.roundWinner!==null && m.roundWinner!==undefined){
-     $("result").textContent=m.roundWinner===playerIndex?"正解！先取ポイント獲得！":"相手が先に正解！";
+     showFeedback(m.roundWinner===playerIndex?"正解！！1ポイントゲット！":"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
      setAnswerEnabled(false);
     }else{
      $("result").textContent="早押し勝負！先に正解した人が1点！";
@@ -148,7 +148,7 @@ function connect(){
   }
   if(m.type==="finished"){
    const message=m.winner===-1?"引き分け！":m.winner===playerIndex?`${m.names?.[playerIndex]||"あなた"} の勝ち！`:`${m.names?.[1-playerIndex]||"相手"} の勝ち！`;
-   $("result").textContent=message;$("question").textContent="対戦終了";setAnswerEnabled(false);
+   showFeedback("対戦終了！ "+message,m.winner===-1?"":"good");$("question").textContent="対戦終了";setAnswerEnabled(false);
    if(!savedResult){const result=m.winner===-1?"draw":m.winner===playerIndex?"win":"loss";history.unshift({date:new Date().toLocaleDateString("ja-JP"),opponent:m.names?.[1-playerIndex]||"相手",result,mine:m.scores?.[playerIndex]??0,theirs:m.scores?.[1-playerIndex]??0});history=history.slice(0,20);localStorage.setItem("sorobanMatchHistory",JSON.stringify(history));renderHistory();savedResult=true;}
   }
   if(m.type==="error")setStatus(m.message);
@@ -164,7 +164,7 @@ function updateScore(id,value,boxId,oldValue){
  $(id).textContent=value;
  if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
 }
-function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
+function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}\nfunction setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
 $("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^\d{6}$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
 $("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"create",name:playerName()}));}};
 $("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
