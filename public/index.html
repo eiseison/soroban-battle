@@ -51,7 +51,7 @@ header{grid-area:header;position:relative}
 .intro-character-name{font-size:.76rem;color:#e1eaff;font-weight:700}
 .intro-name{font-size:clamp(1rem,2.8vw,1.45rem);font-weight:950;overflow-wrap:anywhere;margin-top:8px;text-shadow:0 2px 5px #10244c}
 .intro-achievement{display:block;margin:12px auto 0;padding:8px 9px;border:1px solid #ffe69a;border-radius:12px;background:linear-gradient(100deg,#fff1b9,#ffda68);color:#47330b;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
-.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e1eaff;font-weight:650}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e1eaff;font-weight:650}\n.intro-title{display:block;margin:8px auto 0;padding:7px 9px;border:1px solid #b9d8ff;border-radius:10px;background:#dcecff;color:#193a68;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
 #battleIntroVs{font-size:clamp(2.3rem,8vw,4.2rem);font-weight:1000;letter-spacing:.14em;color:#ffe17b;text-shadow:0 5px 0 #a94c39,0 8px 18px #0007;line-height:1}
 #battleIntroHint{color:#e4edff;font-size:.95rem;margin:12px 0}
 #battleIntroStart{min-height:48px;padding:0 34px;border:0;border-radius:999px;background:#ffe17b;color:#27395b;font-weight:950;font-size:1rem;box-shadow:0 5px 0 #c58a36;cursor:pointer}
@@ -375,7 +375,7 @@ function showBattleIntro(cards){
   const name=document.createElement("div");name.className="intro-name";name.textContent=p.name||"プレイヤー";
   const achievement=document.createElement("div");const id=p.achievement||"";
   achievement.className="intro-achievement"+(id&&names[id]?"":" empty");achievement.textContent=id&&names[id]?"🏅 "+names[id]:"🏅 装備中の実績なし";
-  card.append(index,avatar,characterName,name,achievement);list.appendChild(card);
+  const title=document.createElement("div");title.className="intro-title";title.textContent="👑 "+(p.title||"見習いプレイヤー");\n  card.append(index,avatar,characterName,name,title,achievement);list.appendChild(card);
  });
  $("battleIntroVs").textContent=cards.length===2?"VS":"BATTLE";
  $("battleIntroHint").textContent="プロフィールを確認したら、バトル開始！";
@@ -404,6 +404,7 @@ function renderMyProfile(p){
  const catalog=document.createElement("div");catalog.id="achievementCatalog";
  (p.achievements||[]).forEach(a=>{const card=document.createElement("div");card.className="achievement-card"+(a.unlocked?"":" locked");const info=document.createElement("div");const nm=document.createElement("strong");nm.textContent=(a.unlocked?"🏅 ":"🔒 ")+a.name;const desc=document.createElement("small");desc.textContent=a.unlocked?a.description:"獲得条件："+a.requirement;info.append(nm,desc);card.appendChild(info);if(a.unlocked){const btn=document.createElement("button");btn.className="secondary";btn.textContent=equipped===a.id?"装備中":"これを装備";btn.disabled=equipped===a.id;btn.onclick=()=>socket?.readyState===1&&socket.send(JSON.stringify({type:"equip_achievement",achievementId:a.id}));card.appendChild(btn);}catalog.appendChild(card);});
  ach.appendChild(catalog);const clear=document.createElement("button");clear.className="secondary";clear.style.marginTop="10px";clear.textContent="実績を外す";clear.disabled=!equipped;clear.onclick=()=>socket?.readyState===1&&socket.send(JSON.stringify({type:"equip_achievement",achievementId:""}));ach.appendChild(clear);root.appendChild(ach);
+ const titleSection=document.createElement("section");titleSection.className="profile-section";const titleHeading=document.createElement("h3");titleHeading.textContent="👑 称号リスト";titleHeading.style.margin="0 0 8px";titleSection.appendChild(titleHeading);const currentTitle=document.createElement("p");currentTitle.className="note";currentTitle.textContent="現在の称号："+p.title;titleSection.appendChild(currentTitle);const titleList=document.createElement("div");titleList.id="achievementCatalog";(p.titles||[]).forEach(t=>{const item=document.createElement("div");item.className="achievement-card"+(t.unlocked?"":" locked");const label=document.createElement("strong");label.textContent=(t.unlocked?"👑 ":"🔒 ")+t.name;const req=document.createElement("small");req.textContent=t.unlocked?(t.name===p.title?"現在の称号":"獲得済み"): "獲得条件："+t.requirement;item.append(label,req);titleList.appendChild(item);});titleSection.appendChild(titleList);root.appendChild(titleSection);
  const hist=document.createElement("section");hist.className="profile-section";const hh=document.createElement("h3");hh.textContent="⚔️ バトル履歴（直近20件）";hh.style.margin="0 0 8px";hist.appendChild(hh);
  const summary=document.createElement("p");summary.className="note";summary.style.textAlign="left";summary.textContent=history.length+"件保存中";hist.appendChild(summary);
  const list=document.createElement("ol");list.id="myProfileHistory";
