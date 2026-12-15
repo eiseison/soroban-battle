@@ -34,6 +34,7 @@ async function initDatabase() {
   if (!pool) return;
   await pool.query("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL)");
   await pool.query("CREATE TABLE IF NOT EXISTS friendships (user_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, friend_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, status TEXT NOT NULL, PRIMARY KEY (user_id, friend_id))");
+  await pool.query("CREATE TABLE IF NOT EXISTS player_stats (user_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, marathon_best INTEGER NOT NULL DEFAULT 0, time_best INTEGER NOT NULL DEFAULT 0, tournament_wins INTEGER NOT NULL DEFAULT 0)");
 }
 async function loadRelations(user) {
   if (!pool) return;
@@ -45,6 +46,10 @@ async function loadRelations(user) {
   user.outgoing = new Set(o.rows.map(x => x.friend_id));
 }
 async function saveFriendPair(a,b,status) { if (pool) await pool.query("INSERT INTO friendships (user_id,friend_id,status) VALUES ($1,$2,$3) ON CONFLICT (user_id,friend_id) DO UPDATE SET status=EXCLUDED.status", [a,b,status]); }
+function profileAchievements(st){const a=[];if(st.matches>=1)a.push({name:"初対戦",description:"はじめての試合を完了"});if(st.wins>=1)a.push({name:"初勝利",description:"はじめて勝った"});if(st.wins>=5)a.push({name:"勝利コレクター",description:"5勝達成"});if(st.matches>=10)a.push({name:"バトル好き",description:"10試合達成"});if(st.marathon_best>=20)a.push({name:"マラソンランナー",description:"マラソンで20問正解"});if(st.time_best>=30)a.push({name:"スピードスター",description:"タイムアタックで30問正解"});if(st.tournament_wins>=1)a.push({name:"大会チャンピオン",description:"大会で優勝"});return a;}
+function profileTitle(st){return st.tournament_wins>=1?"大会チャンピオン":st.wins>=10?"そろばんマスター":st.wins>=5?"勝利コレクター":st.wins>=1?"チャレンジャー":"見習いプレイヤー";}
+async function recordMatch(room,winnerIndex){if(room.statsRecorded)return;room.statsRecorded=true;if(!pool)return;for(let i=0;i<room.players.length;i++){const id=room.players[i].ws?.userId;if(!id)continue;const r=winnerIndex<0?"draw":winnerIndex===i?"win":"loss";await pool.query("INSERT INTO player_stats (user_id,matches,wins,losses,draws) VALUES ($1,1,$2,$3,$4) ON CONFLICT (user_id) DO UPDATE SET matches=player_stats.matches+1,wins=player_stats.wins+EXCLUDED.wins,losses=player_stats.losses+EXCLUDED.losses,draws=player_stats.draws+EXCLUDED.draws",[id,r==="win"?1:0,r==="loss"?1:0,r==="draw"?1:0]);}}
+async function recordTournamentWin(id){if(pool&&id)await pool.query("INSERT INTO player_stats (user_id,tournament_wins) VALUES ($1,1) ON CONFLICT (user_id) DO UPDATE SET tournament_wins=player_stats.tournament_wins+1",[id]);}
 
 function send(ws, data) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -164,6 +169,7 @@ function finishBattle(room) {
   const high = Math.max(...room.players.map(p => p.score));
   const leaders = room.players.map((p,i) => p.score===high?i:-1).filter(i=>i>=0);
   const winner = leaders.length===1?leaders[0]:-1;
+  recordMatch(room,winner).catch(error=>console.error("Could not save match stats:",error));
   room.players.forEach(p => send(p.ws, {type:"finished",names:room.players.map(x=>x.name),scores:room.players.map(x=>x.score),winner}));
 }
 function startRound(room) {
@@ -184,6 +190,7 @@ function finishRoom(room) {
     type:"finished", names:room.players.map(x => x.name),
     scores:room.players.map(x => x.score), winner
   }));
+  recordMatch(room,winner).catch(error=>console.error("Could not save match stats:",error));
   if (room.tournamentId) finishTournamentMatch(room, winner);
 }
 function leaveRoom(ws) {
@@ -256,6 +263,7 @@ function finishTournamentMatch(room,winnerIndex) {
     if(winners.length===1) {
       t.status="finished"; t.champion=winners[0];
       broadcastTournament(t);
+      recordTournamentWin(t.champion.id).catch(error=>console.error("Could not save tournament win:",error));
       for(const p of t.participants)send(p.ws,{type:"tournament_champion",name:t.champion.name});
     } else startTournamentRound(t,winners);
   }
@@ -295,6 +303,18 @@ wss.on("connection", ws => {
     }
 
     const user = getUser(ws);
+    if (msg.type === "profile_update") {
+      if (!user || !pool) return;
+      const marathon=Math.max(0,Math.min(100000,Number(msg.marathonBest)||0));const time=Math.max(0,Math.min(100000,Number(msg.timeBest)||0));
+      await pool.query("INSERT INTO player_stats (user_id,marathon_best,time_best) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET marathon_best=GREATEST(player_stats.marathon_best,EXCLUDED.marathon_best),time_best=GREATEST(player_stats.time_best,EXCLUDED.time_best)",[user.id,marathon,time]);return;
+    }
+    if (msg.type === "profile_request") {
+      if (!user) return;const targetId=String(msg.targetId||"").slice(0,80);
+      if(targetId===user.id || !user.friends.has(targetId)){send(ws,{type:"notice",message:"フレンドのプロフィールだけ見られるよ。"});return;}
+      const target=users.get(targetId);let name=target?.name||"プレイヤー";let st={matches:0,wins:0,losses:0,draws:0,marathon_best:0,time_best:0,tournament_wins:0};
+      if(pool){const p=await pool.query("SELECT name FROM players WHERE id=$1",[targetId]);if(!p.rowCount)return;name=p.rows[0].name;const q=await pool.query("SELECT matches,wins,losses,draws,marathon_best,time_best,tournament_wins FROM player_stats WHERE user_id=$1",[targetId]);if(q.rowCount)st={...st,...q.rows[0]};}else if(target?.stats)st={...st,...target.stats};
+      send(ws,{type:"profile_data",profile:{id:targetId,name,online:!!(target?.ws&&target.ws.readyState===WebSocket.OPEN),...st,winRate:st.matches?Math.round(st.wins/st.matches*100):0,title:profileTitle(st),achievements:profileAchievements(st)}});return;
+    }
     if (msg.type === "search_users") {
       if (!user) return;
       const query = String(msg.query || "").trim().toLocaleLowerCase().slice(0, 16);
