@@ -97,14 +97,14 @@ button.secondary:hover{background:#e1eafb}
   <button id="send" disabled>回答する</button>
  </div>
  <p id="result" aria-live="polite"></p>
- <p class="note">先に正解した人が1点！間違えても、正解が出るまでは何度でも挑戦できるよ。</p>
+ <p class="note">初級・読み上げ算は1点、中級は2点！間違えても正解が出るまでは何度でも挑戦できるよ。</p>
 </section>
 <section class="panel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
 <section class="panel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner";
+let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[];
 let userId=localStorage.getItem("sorobanUserId")||"";
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
@@ -146,7 +146,7 @@ function connect(){
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=currentMode==="reading"?"読み上げを聞いて答えよう":m.question;$("question").classList.add("reveal");
-    if(currentMode==="reading" && Array.isArray(m.speechNumbers) && lastSpokenRound!==m.round){lastSpokenRound=m.round;speakReadingNumbers(m.speechNumbers);}
+    if(currentMode==="reading" && Array.isArray(m.speechNumbers)){currentSpeechNumbers=m.speechNumbers;if(lastSpokenRound!==m.round){lastSpokenRound=m.round;speakReadingNumbers(currentSpeechNumbers);}}
     $("answer").value="";$("result").textContent="";$("result").className="";
     if(m.roundWinner!==null && m.roundWinner!==undefined){
      showFeedback(m.roundWinner===playerIndex?(currentMode==="intermediate"?"正解！！2ポイントゲット！":"正解！！1ポイントゲット！"):"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
@@ -199,7 +199,7 @@ function speakReadingNumbers(numbers){
  utterance.lang="ja-JP";utterance.rate=0.82;utterance.pitch=1;
  window.speechSynthesis.speak(utterance);
 }
-$("repeatReading").onclick=()=>{if(currentMode==="reading" && socket?.readyState===1){/* replay the current prompt from the latest state */socket.send(JSON.stringify({type:"repeat_reading"}));}};
+$("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
 connect();
 </script>
 </body>
