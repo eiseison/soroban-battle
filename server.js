@@ -339,9 +339,10 @@ wss.on("connection", ws => {
       if (!target || !user.friends.has(target.id) || !target.ws || target.ws.readyState !== WebSocket.OPEN) {
         send(ws, {type:"notice", message:"友達がオンラインではないみたい。オンラインになってから招待してね。"}); return;
       }
+      const code = String(msg.code || "").trim();
+      if (!/^(?:[1-9]|[1-9]\\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
+      if (rooms.has(code)) { send(ws, {type:"error", message:"その番号は使用中だよ。別の番号にしてね。"}); return; }
       leaveRoom(ws);
-      let code;
-      do { code = String(Math.floor(Math.random() * 99) + 1); } while (rooms.has(code));
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
       const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
@@ -352,9 +353,10 @@ wss.on("connection", ws => {
       return;
     }
     if (msg.type === "create") {
+      const code = String(msg.code || "").trim();
+      if (!/^(?:[1-9]|[1-9]\\d)$/.test(code)) { send(ws, {type:"error", message:"ルーム番号は1〜99で決めてね。"}); return; }
+      if (rooms.has(code)) { send(ws, {type:"error", message:"その番号は使用中だよ。別の番号にしてね。"}); return; }
       leaveRoom(ws);
-      let code;
-      do { code = String(Math.floor(Math.random() * 99) + 1); } while (rooms.has(code));
       const mode = ["beginner","intermediate","reading","marathonBattle","timeBattle"].includes(msg.mode) ? msg.mode : "beginner";
       const room = {code, mode, players:[{ws, name:cleanName(msg.name), score:0, mistakes:0, timeLeft:60, done:false, answeredThisQuestion:false}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
