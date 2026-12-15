@@ -375,7 +375,8 @@ function showBattleIntro(cards){
   const name=document.createElement("div");name.className="intro-name";name.textContent=p.name||"プレイヤー";
   const achievement=document.createElement("div");const id=p.achievement||"";
   achievement.className="intro-achievement"+(id&&names[id]?"":" empty");achievement.textContent=id&&names[id]?"🏅 "+names[id]:"🏅 装備中の実績なし";
-  const title=document.createElement("div");title.className="intro-title";title.textContent="👑 "+(p.title||"見習いプレイヤー");\n  card.append(index,avatar,characterName,name,title,achievement);list.appendChild(card);
+  const title=document.createElement("div");title.className="intro-title";title.textContent="👑 "+(p.title||"見習いプレイヤー");
+  card.append(index,avatar,characterName,name,title,achievement);list.appendChild(card);
  });
  $("battleIntroVs").textContent=cards.length===2?"VS":"BATTLE";
  $("battleIntroHint").textContent="プロフィールを確認したら、バトル開始！";
