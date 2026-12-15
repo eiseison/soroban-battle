@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
     const type = full.endsWith(".html") ? "text/html; charset=utf-8" :
       full.endsWith(".css") ? "text/css; charset=utf-8" :
-      full.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/octet-stream";
+      full.endsWith(".js") ? "text/javascript; charset=utf-8" : full.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
     res.writeHead(200, {"Content-Type": type, "X-Content-Type-Options":"nosniff"});
     res.end(data);
   });
