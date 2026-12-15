@@ -415,7 +415,9 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 <script>
 const $=id=>document.getElementById(id);
 let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[], speechReady=false, battleIntroShown=false;
-let userId=localStorage.getItem("sorobanUserId")||"";\nlet starterSelectionPending=localStorage.getItem("sorobanStarterSelectionPending")==="1";\nif(!userId){starterSelectionPending=true;localStorage.setItem("sorobanStarterSelectionPending","1");}
+let userId=localStorage.getItem("sorobanUserId")||"";
+let starterSelectionPending=localStorage.getItem("sorobanStarterSelectionPending")==="1";
+if(!userId){starterSelectionPending=true;localStorage.setItem("sorobanStarterSelectionPending","1");}
 const savedName=localStorage.getItem("sorobanPlayerName")||"";
 let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
 function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});renderAchievements(wins,history.length);}
