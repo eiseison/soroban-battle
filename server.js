@@ -83,6 +83,8 @@ function publicRoom(room) {
     roundWinner: room.roundWinner ?? null,
     round: room.round,
     totalRounds: rounds,
+    overtime: !!room.overtime,
+    deuceStarted: !!room.deuceStarted,
     question: room.question ? room.question.text : null,
     status: room.status
   };
@@ -93,6 +95,7 @@ function broadcast(room) {
 }
 function startRound(room) {
   room.round++;
+  room.deuceStarted = room.round === rounds + 1 && !!room.overtime;
   room.question = makeQuestion();
   room.answered = new Set();
   room.roundWinner = null;
@@ -246,7 +249,7 @@ wss.on("connection", ws => {
       leaveRoom(ws);
       let code;
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
-      const room = {code, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting"};
+      const room = {code, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting", overtime:false, deuceStarted:false};
       rooms.set(code, room); ws.roomCode = code;
       send(ws, {type:"joined", code, playerIndex:0}); broadcast(room);
     } else if (msg.type === "join") {
@@ -272,8 +275,16 @@ wss.on("connection", ws => {
       room.players[idx].score++;
       room.answered = new Set([0, 1]);
       broadcast(room);
-      if (room.round >= rounds) finishRoom(room);
-      else setTimeout(() => {
+      const scoreGap = Math.abs(room.players[0].score - room.players[1].score);
+      if (room.round >= rounds) {
+        if (!room.overtime && scoreGap === 0) {
+          room.overtime = true;
+        } else if (!room.overtime || scoreGap >= 2) {
+          finishRoom(room);
+          return;
+        }
+      }
+      setTimeout(() => {
         if (rooms.get(room.code) === room && room.status === "playing" && room.roundWinner === idx) startRound(room);
       }, 1400);
     }
