@@ -32,7 +32,7 @@ function send(ws, data) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 function cleanName(value) {
-  const name = String(value || "").replace(/[<>\\u0000-\\u001f]/g, "").trim().slice(0, 16);
+  const name = String(value || "").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, 16);
   return name || "プレイヤー";
 }
 function publicUser(user) {
