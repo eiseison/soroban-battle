@@ -642,7 +642,21 @@ function renderFriends(data){
  const incoming=$("incomingRequests");incoming.innerHTML="";
  if(data.incoming.length){const heading=document.createElement("p");heading.className="section-title";heading.textContent="届いているフレンド申請";incoming.appendChild(heading);data.incoming.forEach(person=>{const row=document.createElement("p");row.textContent=person.name+" ";const button=document.createElement("button");button.textContent="承認する";button.style.minHeight="34px";button.onclick=()=>socket.send(JSON.stringify({type:"friend_accept",fromId:person.id}));row.appendChild(button);incoming.appendChild(row);});}
 }
-function showInvite(invite){const area=$("inviteNotice");area.innerHTML="";const p=document.createElement("p");p.textContent=invite.fromName+"さんから対戦招待が届いたよ！ ";const button=document.createElement("button");button.textContent="対戦に参加";button.onclick=()=>socket.send(JSON.stringify({type:"accept_invite",code:invite.code}));p.appendChild(button);area.appendChild(p);}
+function showInvite(invite){
+ const previous=document.getElementById("gameInvitePopup");if(previous)previous.remove();
+ const popup=document.createElement("div");popup.id="gameInvitePopup";popup.setAttribute("role","alertdialog");popup.setAttribute("aria-live","assertive");
+ Object.assign(popup.style,{position:"fixed",top:"18px",left:"50%",transform:"translateX(-50%)",width:"min(440px,calc(100vw - 24px))",zIndex:"100000",padding:"18px",border:"2px solid #398cff",borderRadius:"16px",background:"#101d31",color:"#edf4ff",boxShadow:"0 14px 45px rgba(0,0,0,.55)",textAlign:"center"});
+ const title=document.createElement("div");title.textContent="⚔️ 対戦招待が届いた！";title.style.cssText="font-size:1.12rem;font-weight:900;margin-bottom:8px;color:#8fc2ff";
+ const message=document.createElement("p");message.textContent=invite.fromName+"さんから対戦に招待されたよ！";message.style.cssText="margin:0 0 8px;font-weight:700";
+ const room=document.createElement("p");room.textContent="ルーム番号："+invite.code;room.style.cssText="margin:0 0 14px;color:#b7c9e2;font-size:.9rem";
+ const actions=document.createElement("div");actions.style.cssText="display:flex;gap:9px;justify-content:center;flex-wrap:wrap";
+ const join=document.createElement("button");join.textContent="参加する！";join.style.cssText="min-width:130px;background:#2878e8;color:white;border:0";
+ join.onclick=()=>{if(socket?.readyState===1){socket.send(JSON.stringify({type:"accept_invite",code:invite.code}));popup.remove();}else{message.textContent="サーバーに接続できていないよ。少し待ってから試してね。";}};
+ const later=document.createElement("button");later.textContent="あとで";later.className="secondary";later.style.cssText="min-width:100px";
+ later.onclick=()=>popup.remove();
+ actions.append(join,later);popup.append(title,message,room,actions);document.body.appendChild(popup);
+ const area=$("inviteNotice");if(area)area.textContent=invite.fromName+"さんから対戦招待が届いているよ。";
+}
 let activeTournamentId=null;
 function showTournamentInvite(invite){
  const area=$("tournamentInviteNotice");const box=document.createElement("div");box.style.padding="10px";box.style.marginTop="8px";box.style.background="#fff";box.style.border="1px solid #dce5f5";box.style.borderRadius="10px";
