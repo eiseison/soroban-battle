@@ -722,7 +722,8 @@ function makeSoloQuestion(){
  let a,b,c,subtract,question;
  if(soloMode==="cpu"){
   const g=soloCpuGrade;
-  if(g>=7){a=Math.floor(Math.random()*9)+1;b=Math.floor(Math.random()*9)+1;question=`${a} + ${b}`;soloAnswer=a+b;}
+  if(g>=8){a=Math.floor(Math.random()*9)+1;b=Math.floor(Math.random()*9)+1;question=`${a} + ${b}`;soloAnswer=a+b;}
+  else if(g>=7){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;question=`${a} + ${b}`;soloAnswer=a+b;}
   else if(g>=5){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<.35;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;soloAnswer=subtract?a+b-c:a+b+c;}
   else if(g>=3){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*9)+2;c=Math.floor(Math.random()*90)+10;const op=Math.random()<.5?"×":"+";question=op==="×"?`${a} × ${b}`:`${a} + ${b} + ${c}`;soloAnswer=op==="×"?a*b:a+b+c;}
   else {a=Math.floor(Math.random()*900)+100;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+2;const type=Math.floor(Math.random()*3);question=type===0?`${a} + ${b} + ${c}`:type===1?`${a} × ${c}`:`${a} - ${b}`;soloAnswer=type===0?a+b+c:type===1?a*c:a-b;}
@@ -730,7 +731,7 @@ function makeSoloQuestion(){
   a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<0.5;soloAnswer=subtract?a+b-c:a+b+c;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;
  }
  $("soloQuestion").textContent=question+" = ?";
- if(soloMode==="cpu")soloCpuWait=Math.max(2,10-soloCpuGrade+Math.floor(Math.random()*3));
+ if(soloMode==="cpu")soloCpuWait=soloCpuGrade+Math.floor(Math.random()*3);
  $("soloAnswer").value="";
  $("soloAnswer").disabled=false;
  $("soloSubmit").disabled=false;
@@ -773,7 +774,7 @@ function selectSoloMode(mode){
  soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;updateSoloHud();
  $("soloMainLabel").textContent=mode==="cpu"?"あなたの点数":"正解数";
  $("soloTimeLabel").textContent=mode==="marathon"?"1問の残り":mode==="cpu"?"対戦進行":"残り時間";
- if(mode==="cpu"){$("soloMistakes").textContent="0点";$("soloStatus").textContent="CPUの級を選んでスタート！";}
+ if(mode==="cpu"){$("soloMistakes").textContent="0点";$("soloStatus").textContent="CPUの級を選んでスタート！";document.querySelector("#soloPanel .solo-stat:nth-child(2) span").textContent="CPUの点数";}else{document.querySelector("#soloPanel .solo-stat:nth-child(2) span").textContent="ミス";}
 }
 function startSoloGame(){
  if(!soloSelected)return;
