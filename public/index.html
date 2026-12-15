@@ -298,6 +298,10 @@ input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
 #battleIntroStart{background:#2878e8;color:#fff;box-shadow:0 5px 0 #155fc5}
 
 
+/* Hide the match status panel until an actual match begins */
+#gamePanel{display:none}
+#gamePanel.match-active{display:block}
+
 /* Finish dark styling for mode selector and solo-training surfaces */
 #gameMode,#tournamentMode{background:#0b1422!important;color:#edf4ff!important;border:1px solid #3989e8!important}
 #gameMode option,#tournamentMode option{background:#0b1422;color:#edf4ff}
@@ -453,8 +457,9 @@ function connect(){
   if(m.type==="tournament_state"){renderTournamentState(m);return;}
   if(m.type==="tournament_champion"){showFeedback("🏆 大会優勝："+m.name+"！！","good");$("tournamentInfo").textContent="大会終了！優勝者："+m.name;$("startTournament").style.display="none";return;}
   if(m.type==="session_replaced"){setStatus("同じアカウントが別の画面で接続しました。");return;}
-  if(m.type==="joined"){playerIndex=m.playerIndex;battleIntroShown=false;$("room").textContent=m.code;setStatus("ルームに入りました。相手を待っています！",true);}
+  if(m.type==="joined"){playerIndex=m.playerIndex;battleIntroShown=false;$("gamePanel").classList.remove("match-active");$("room").textContent=m.code;setStatus("ルームに入りました。相手を待っています！",true);}
   if(m.type==="state"){
+   $("gamePanel").classList.toggle("match-active",m.players>=2);
    if(m.players>=2 && m.round===1 && !battleIntroShown){battleIntroShown=true;showBattleIntro(m.playerCards||m.names?.map(name=>({name,achievement:""}))||[]);}
    scores=m.scores||scores;
    renderScores(m.names||[],scores);
