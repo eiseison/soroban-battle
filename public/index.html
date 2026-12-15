@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f7f9fc">
+<meta name="theme-color" content="#f3f1eb">
 <title>そろばんバトル</title>
 <style>
 :root{color-scheme:light;--ink:#17243b;--muted:#718096;--line:#e5eaf1;--blue:#315fca;--blue-dark:#244da9;--pale:#edf3ff;--green:#16845b}
@@ -180,6 +180,62 @@ button.secondary:hover{background:#e1eafb}
 
 @media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Chic palette: warm ivory, deep forest, muted sage and champagne */
+:root{color-scheme:light;--ink:#26352f;--muted:#78827a;--line:#e3dfd4;--blue:#526b5d;--blue-dark:#3d5548;--pale:#e9eee8;--green:#54745d}
+body{background:#f3f1eb;color:var(--ink)}
+#friendsPanel.friend-view-open,#myProfilePanel{background:#f3f1eb}
+.panel{background:#fffefa;border-color:#e4dfd3;box-shadow:0 8px 28px #302d2410}
+.logo{background:#e8ece5;color:#526b5d}
+h1{color:#293a32}
+.lead,.note,.section-title{color:#78827a}
+#openFriends,#openMyProfile{background:#e8ece5;color:#40594b;border:1px solid #d8dfd5}
+#openFriends:hover,#openMyProfile:hover{background:#dce5dc}
+button{background:#526b5d;color:#fff}
+button:hover{background:#3d5548}
+button.secondary{background:#e9ece5;color:#40594b;border:1px solid #dce1d7}
+button.secondary:hover{background:#dfe6dc}
+input,select{background:#fffefa;color:#26352f;border-color:#dcd8cc}
+input:focus{outline:3px solid #e0e8df;border-color:#8da08f}
+#status{background:#eeeee7;color:#66736a}
+.dot{background:#a7aaa0}
+#status.connected .dot{background:#64836a}
+#room{color:#40594b}
+.progress{background:#e9e6dc}
+#progressbar{background:#829783}
+.scorebox{background:#f5f4ee;border-color:#e7e3d9}
+.scorebox.bump strong{color:#526b5d}
+.question-wrap.intermediate{background:#f5efe3;border-color:#e5d6b8}
+.question-wrap.reading{background:#edf1eb;border-color:#d6e0d5}
+#modeLabel{background:#e8ece5;color:#526b5d}
+.question-wrap.intermediate #modeLabel{background:#eadfc9;color:#806b48}
+#result{color:#526b5d}
+#result.good{color:#557b60}
+#result.bad{color:#b85f58}
+.solo-card{background:#fffefa;border-color:#e4dfd3}
+.solo-profile{background:#f1f2ec;border-color:#e0e2d8}
+.solo-records{background:#f5f0e5;border-color:#e7dcc3}
+.character-choice{background:#fffefa;border-color:#e3dfd4}
+.character-choice.selected{border-color:#718a75;background:#edf1e9;box-shadow:0 0 0 2px #718a7522}
+.character-choice span{color:#35483d}
+#closeFriends,#closeMyProfile{background:#e8ece5;color:#40594b;box-shadow:0 2px 10px #302d2415}
+#closeFriends:hover,#closeMyProfile:hover{background:#dce5dc}
+#friendProfile{background:#f1f3ed;border-color:#dce3d8}
+#friendProfile .profile-stat,#myProfileContent .profile-stat{background:#fffefa;border-color:#e5e1d7}
+#myProfileContent .profile-section{background:#fffefa;border-color:#e4dfd3}
+.achievement-card{background:#fffefa;border-color:#e4dfd3}
+.achievement-card.locked{background:#f3f1eb}
+#battleIntro{background:radial-gradient(ellipse at 50% 35%,#637b6a 0%,#354d40 52%,#202f29 100%)}
+.intro-player{background:linear-gradient(160deg,#ffffff24,#ffffff0a);border-color:#d8d0b580;box-shadow:0 12px 30px #101c1755}
+.intro-index{background:#e4d5ad;color:#3e4437}
+.intro-character-name,#battleIntroHint{color:#e4e8df}
+.intro-name{text-shadow:0 2px 5px #1d2c24}
+.intro-achievement{border-color:#d8c69a;background:linear-gradient(100deg,#f4ead0,#dfcca0);color:#4b422d}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e4e8df}
+.intro-title{border-color:#c5d1c1;background:#e8eee5;color:#3d5548}
+#battleIntroVs{color:#e5d7b5;text-shadow:0 5px 0 #65563e,0 8px 18px #0007}
+#battleIntroStart{background:#e5d7b5;color:#344338;box-shadow:0 5px 0 #a9966d}
+
 </style>
 </head>
 <body>
