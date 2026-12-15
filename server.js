@@ -264,7 +264,7 @@ wss.on("connection", ws => {
       const idx = room.players.findIndex(p => p.ws === ws);
       if (idx < 0) return;
       if (Number(msg.answer) !== room.question.answer) {
-        send(ws, {type:"answer_result", correct:false, message:"不正解！もう一度挑戦！"});
+        send(ws, {type:"answer_result", correct:false, message:"ざんねん！不正解。もう一度挑戦！"});
         return;
       }
       // The first correct answer wins the round; the first message processed by the server gets the point.
