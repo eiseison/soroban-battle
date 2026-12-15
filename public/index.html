@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f3f1eb">
+<meta name="theme-color" content="#080e19">
 <title>そろばんバトル</title>
 <style>
 :root{color-scheme:light;--ink:#17243b;--muted:#718096;--line:#e5eaf1;--blue:#315fca;--blue-dark:#244da9;--pale:#edf3ff;--green:#16845b}
@@ -235,6 +235,66 @@ input:focus{outline:3px solid #e0e8df;border-color:#8da08f}
 .intro-title{border-color:#c5d1c1;background:#e8eee5;color:#3d5548}
 #battleIntroVs{color:#e5d7b5;text-shadow:0 5px 0 #65563e,0 8px 18px #0007}
 #battleIntroStart{background:#e5d7b5;color:#344338;box-shadow:0 5px 0 #a9966d}
+
+
+/* Dark navy + electric blue theme */
+:root{color-scheme:dark;--ink:#edf4ff;--muted:#9aaec8;--line:#244a7a;--blue:#2878e8;--blue-dark:#155fc5;--pale:#10294a;--green:#55c58a}
+body{background:#080e19;color:#edf4ff}
+#friendsPanel.friend-view-open,#myProfilePanel{background:#080e19}
+.panel,.solo-card{background:#101a2a;border:1px solid #245a9b;box-shadow:0 10px 30px #0006}
+h1{color:#f2f7ff}
+.lead,.note,.section-title{color:#9aacc5}
+.logo{background:#102b4d;color:#70b5ff}
+#openFriends,#openMyProfile{background:#10294a;color:#d9ebff;border:1px solid #2878e8}
+#openFriends:hover,#openMyProfile:hover{background:#173b68}
+button{background:#2878e8;color:#fff}
+button:hover{background:#155fc5}
+button.secondary{background:#10294a;color:#d9ebff;border:1px solid #2878e8}
+button.secondary:hover{background:#173b68}
+input,select{background:#0b1422;color:#edf4ff;border:1px solid #2862a2}
+input::placeholder{color:#7187a4}
+input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
+#status{background:#111f32;color:#b5c7df}
+.dot{background:#7187a4}
+#status.connected .dot{background:#55c58a}
+#room{color:#e5f1ff}
+.progress{background:#1b2c43}
+#progressbar{background:#3b91ff}
+.scorebox{background:#0c1727;border:1px solid #244a7a}
+.scorebox span{color:#9aacc5}
+.scorebox.bump strong{color:#70b5ff}
+.question-wrap.intermediate{background:#201b19;border:1px solid #8d623a}
+.question-wrap.reading{background:#0d2038;border:1px solid #2862a2}
+#modeLabel{background:#10294a;color:#a9d2ff}
+.question-wrap.intermediate #modeLabel{background:#49301d;color:#ffd19b}
+#result{color:#8fc4ff}
+#result.good{color:#65d69a}
+#result.bad{color:#ff8585}
+.solo-profile{background:#0c1727;border:1px solid #244a7a}
+.solo-profile span{color:#9aacc5}
+.solo-records{background:#172238;border:1px solid #35527b;color:#e6efff}
+.character-choice{background:#0c1727;border:1px solid #244a7a;color:#edf4ff}
+.character-choice.selected{border-color:#4b9cff;background:#10294a;box-shadow:0 0 0 2px #2878e833}
+.character-choice span{color:#e5f1ff}
+#closeFriends,#closeMyProfile{background:#10294a;color:#d9ebff;border:1px solid #2878e8;box-shadow:0 2px 10px #0006}
+#closeFriends:hover,#closeMyProfile:hover{background:#173b68}
+#friendProfile{background:#0c1727;border:1px solid #245a9b}
+#friendProfile .profile-stat,#myProfileContent .profile-stat{background:#0b1422;border:1px solid #244a7a}
+#myProfileContent .profile-section{background:#101a2a;border:1px solid #245a9b}
+#myProfileHistory{color:#b5c7df}
+.achievement-card{background:#0c1727;border:1px solid #244a7a;color:#edf4ff}
+.achievement-card.locked{background:#111a28}
+.achievement-card small{color:#9aacc5}
+#battleIntro{background:radial-gradient(ellipse at 50% 35%,#153e70 0%,#0b1b32 52%,#050a12 100%)}
+.intro-player{background:linear-gradient(160deg,#15375b,#0b1728);border:2px solid #3989e8;box-shadow:0 12px 30px #0009}
+.intro-index{background:#3b91ff;color:#061426}
+.intro-character-name,#battleIntroHint{color:#c6dcf7}
+.intro-name{color:#f2f7ff;text-shadow:0 2px 5px #000}
+.intro-achievement{border:1px solid #75b8ff;background:#163c66;color:#eaf5ff}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#c6dcf7}
+.intro-title{border:1px solid #3989e8;background:#10294a;color:#d9ebff}
+#battleIntroVs{color:#70b5ff;text-shadow:0 5px 0 #123b70,0 8px 18px #000}
+#battleIntroStart{background:#2878e8;color:#fff;box-shadow:0 5px 0 #155fc5}
 
 </style>
 </head>
