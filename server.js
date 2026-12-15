@@ -182,16 +182,28 @@ wss.on("connection", ws => {
     }
     if (msg.type === "friend_accept") {
       if (!user) return;
-      const from = users.get(String(msg.fromId || ""));
-      if (!from || !user.incoming.has(from.id)) return;
-      user.incoming.delete(from.id); from.outgoing.delete(user.id);
-      user.friends.add(from.id); from.friends.add(user.id);
-      if (pool) await pool.query("DELETE FROM friendships WHERE user_id=$1 AND friend_id=$2", [from.id, user.id]);
-      await saveFriendPair(user.id, from.id, "accepted");
-      await saveFriendPair(from.id, user.id, "accepted");
-      send(from.ws, {type:"notice", message:`${user.name}さんが申請を承認しました！`});
-      send(user.ws, {type:"notice", message:`${from.name}さんとフレンドになりました！`});
-      refreshFriends(user); refreshFriends(from); return;
+      const fromId = String(msg.fromId || "").slice(0, 80);
+      const from = users.get(fromId);
+      let fromName = from ? from.name : "相手";
+      if (pool) {
+        const pending = await pool.query("SELECT p.name FROM friendships x JOIN players p ON p.id=x.user_id WHERE x.user_id=$1 AND x.friend_id=$2 AND x.status='pending'", [fromId, user.id]);
+        if (!pending.rowCount) return;
+        fromName = pending.rows[0].name;
+        await pool.query("DELETE FROM friendships WHERE user_id=$1 AND friend_id=$2", [fromId, user.id]);
+        await saveFriendPair(user.id, fromId, "accepted");
+        await saveFriendPair(fromId, user.id, "accepted");
+      } else if (!from || !user.incoming.has(fromId)) return;
+      user.incoming.delete(fromId);
+      user.friends.add(fromId);
+      if (from) {
+        from.outgoing.delete(user.id);
+        from.friends.add(user.id);
+        send(from.ws, {type:"notice", message:user.name + "さんが申請を承認しました！"});
+        refreshFriends(from);
+      }
+      await loadRelations(user);
+      send(user.ws, {type:"notice", message:fromName + "さんとフレンドになりました！"});
+      refreshFriends(user); return;
     }
     if (msg.type === "invite_friend") {
       if (!user) return;
