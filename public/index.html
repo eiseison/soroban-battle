@@ -1,55 +1,869 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>そろばんオンラインバトル</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080e19">
+<title>そろばんバトル</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#f2f6ff;margin:0;padding:24px;color:#17233b}
-main{max-width:620px;margin:auto;background:white;padding:24px;border-radius:18px;box-shadow:0 8px 30px #24365b18}
-h1{font-size:1.7rem}.muted{color:#65718a}button,input{font:inherit;padding:12px;border-radius:10px;border:1px solid #ccd4e2}
-button{background:#2457d6;color:white;border:0;cursor:pointer;margin:4px}button:disabled{opacity:.5}
-input{max-width:100%;box-sizing:border-box}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-#question{font-size:2rem;font-weight:700;margin:24px 0}#status{padding:12px;background:#eef3ff;border-radius:10px}
-</style></head>
-<body><main>
-<h1>🧮 そろばんオンラインバトル</h1>
-<p class="muted">2人で同じ問題に挑戦！全10問の正解数で勝負しよう。</p>
-<div id="status">サーバーに接続中...</div>
-<div class="row"><button id="create">ルームを作る</button><input id="code" placeholder="6桁のルームコード" maxlength="6"><button id="join">参加する</button></div>
-<p>ルームコード：<strong id="room">---</strong></p>
-<p>ラウンド：<strong id="round">0 / 10</strong></p>
-<div id="question">相手の参加を待っています</div>
-<div class="row"><input id="answer" type="number" placeholder="答えを入力"><button id="send">回答する</button></div>
-<p>自分の得点：<strong id="mine">0</strong>　相手の得点：<strong id="theirs">0</strong></p>
-<p id="result"></p>
+:root{color-scheme:light;--ink:#17243b;--muted:#718096;--line:#e5eaf1;--blue:#315fca;--blue-dark:#244da9;--pale:#edf3ff;--green:#16845b}
+*{box-sizing:border-box}
+body{margin:0;padding:28px 16px 48px;background:#f7f9fc;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(100%,1180px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"header header" "room room" "game game" "achievements achievements" "friends history" "solo solo";gap:16px;align-items:start}
+header{grid-area:header;position:relative}
+#roomPanel{grid-area:room}
+#gamePanel{grid-area:game}
+#soloPanel{grid-area:solo}
+#friendsPanel{grid-area:friends;display:none}
+#friendsPanel.friend-view-open{display:block;position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;max-width:none;margin:0;border:0;border-radius:0;padding:76px 18px 28px;overflow-y:auto;box-shadow:none;background:#f7f9fc}
+#friendProfile{display:none;margin:14px 0;padding:16px;border:1px solid #dce5f5;border-radius:14px;background:#f8faff}
+#friendProfile .profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#friendProfile .profile-stat{padding:10px;background:#fff;border:1px solid #e7edf6;border-radius:10px}
+#friendProfile .profile-stat span{display:block;color:#718096;font-size:.78rem}
+#friendProfile .profile-stat strong{display:block;font-size:1.25rem;margin-top:3px}
+#closeFriends{position:fixed;top:12px;left:12px;z-index:1001;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:25px;line-height:1;background:#edf2fb;color:#294b88;box-shadow:0 2px 10px #1c315018}
+#closeFriends:hover{background:#e1eafb}
+#openMyProfile{position:absolute;right:0;top:0;min-height:42px;padding:0 13px}
+#myProfilePanel{display:none;position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;overflow-y:auto;background:#f7f9fc;padding:76px 18px 28px}
+#closeMyProfile{position:fixed;top:12px;left:12px;z-index:1001;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:25px;line-height:1;background:#edf2fb;color:#294b88;box-shadow:0 2px 10px #1c315018}
+#myProfileContent{width:min(100%,900px);margin:0 auto}
+#myProfileContent .profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#myProfileContent .profile-stat{padding:12px;background:#fff;border:1px solid #e7edf6;border-radius:10px}
+#myProfileContent .profile-stat span{display:block;color:#718096;font-size:.78rem}
+#myProfileContent .profile-stat strong{display:block;font-size:1.25rem;margin-top:3px}
+#myProfileContent .profile-section{margin-top:18px;padding:16px;background:#fff;border:1px solid #e5eaf1;border-radius:14px}
+#myProfileHistory{padding-left:20px;margin:8px 0 0;color:#526178}
+#myProfileHistory li{margin:7px 0}
+#achievementCatalog{display:grid;gap:9px;margin-top:12px}
+.achievement-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+.achievement-card.locked{opacity:.62;background:#f7f9fc}
+.achievement-card strong{display:block}
+.achievement-card small{display:block;color:#718096;margin-top:3px}
+.achievement-card button{min-height:36px;padding:0 11px;white-space:nowrap}
+#battleIntro{display:none;position:fixed;inset:0;z-index:2000;background:radial-gradient(ellipse at 50% 35%,#4779d8 0%,#244b9d 48%,#142849 100%);color:#fff;align-items:center;justify-content:center;padding:18px;overflow-y:auto}
+#battleIntro.show{display:flex;animation:introFade .25s ease}
+#battleIntroInner{width:min(100%,900px);text-align:center;padding:12px 0}
+#battleIntroCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,18px);margin:22px 0}
+.intro-player{position:relative;background:linear-gradient(160deg,#ffffff29,#ffffff0c);border:2px solid #ffffff70;border-radius:22px;padding:clamp(12px,2.5vw,24px) 10px 18px;box-shadow:0 12px 30px #071a3d55;animation:introPop .45s ease both;min-width:0}
+.intro-player:nth-child(2){animation-delay:.08s}.intro-player:nth-child(3){animation-delay:.16s}
+.intro-index{display:inline-block;padding:4px 10px;border-radius:99px;background:#f7d66b;color:#263b64;font-size:.72rem;font-weight:950;letter-spacing:.12em}
+.intro-avatar{width:clamp(104px,20vw,190px);height:clamp(104px,20vw,190px);object-fit:contain;display:block;margin:8px auto 4px;filter:drop-shadow(0 8px 10px #0005)}
+.intro-character-name{font-size:.76rem;color:#e1eaff;font-weight:700}
+.intro-name{font-size:clamp(1rem,2.8vw,1.45rem);font-weight:950;overflow-wrap:anywhere;margin-top:8px;text-shadow:0 2px 5px #10244c}
+.intro-achievement{display:block;margin:12px auto 0;padding:8px 9px;border:1px solid #ffe69a;border-radius:12px;background:linear-gradient(100deg,#fff1b9,#ffda68);color:#47330b;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e1eaff;font-weight:650}
+.intro-title{display:block;margin:8px auto 0;padding:7px 9px;border:1px solid #b9d8ff;border-radius:10px;background:#dcecff;color:#193a68;font-size:.82rem;font-weight:900;max-width:100%;overflow-wrap:anywhere}
+#battleIntroVs{font-size:clamp(2.3rem,8vw,4.2rem);font-weight:1000;letter-spacing:.14em;color:#ffe17b;text-shadow:0 5px 0 #a94c39,0 8px 18px #0007;line-height:1}
+#battleIntroHint{color:#e4edff;font-size:.95rem;margin:12px 0}
+#battleIntroStart{min-height:48px;padding:0 34px;border:0;border-radius:999px;background:#ffe17b;color:#27395b;font-weight:950;font-size:1rem;box-shadow:0 5px 0 #c58a36;cursor:pointer}
+@media(max-width:520px){#battleIntro{padding:10px}#battleIntroCards{gap:7px;margin:15px 0}.intro-player{padding:10px 5px 13px;border-radius:15px}.intro-avatar{width:clamp(82px,26vw,125px);height:clamp(82px,26vw,125px)}.intro-achievement{font-size:.68rem;padding:6px 4px}.intro-character-name{font-size:.65rem}}
+.character-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.character-choice{border:2px solid #e5eaf1;border-radius:14px;padding:7px;background:#fff;cursor:pointer;min-width:0}
+.character-choice.selected{border-color:#3978dc;background:#edf4ff;box-shadow:0 0 0 2px #3978dc22}
+.character-choice img{display:block;width:100%;max-width:108px;height:108px;object-fit:contain;margin:auto}
+.character-choice span{display:block;margin:5px 0 2px;text-align:center;font-size:.9rem;font-weight:750;color:#263750;line-height:1.3}
+.character-choice{min-height:126px;display:grid;place-items:center}
+.solo-profile{display:flex;align-items:center;gap:12px;padding:10px 14px;margin:0 0 12px;background:#f3f6fb;border:1px solid #e3eaf4;border-radius:14px}
+.solo-profile img{width:64px;height:64px;object-fit:contain}
+.solo-profile strong,.solo-profile span{display:block}
+.solo-profile span{font-size:.8rem;color:#64748b;margin-top:3px}
+.profile-character{width:104px;height:104px;object-fit:contain;display:block;margin:8px auto}
+.intro-name{font-size:1.2rem;font-weight:800;overflow-wrap:anywhere;margin-top:7px}
+.intro-achievement{display:inline-block;margin-top:8px;padding:6px 10px;border-radius:999px;background:#fff;color:#244da9;font-size:.82rem;font-weight:800}
+#battleIntroVs{font-size:clamp(2rem,7vw,3.4rem);font-weight:1000;letter-spacing:.12em;text-shadow:0 4px 12px #0005}
+#battleIntroHint{color:#dce7ff;font-size:.9rem}
+@keyframes introFade{from{opacity:0}to{opacity:1}}
+@keyframes introPop{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+#openFriends{position:absolute;left:0;top:0;min-height:42px;padding:0 13px}
+#achievementsPanel{grid-area:achievements}
+#historyPanel{grid-area:history}
+header{text-align:center;margin:8px 0 24px}
+.logo{display:inline-grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#eaf0ff;color:var(--blue);font-size:25px}
+h1{font-size:clamp(1.5rem,4vw,2rem);margin:12px 0 5px;letter-spacing:.02em}
+.lead{color:var(--muted);margin:0;font-size:.95rem}
+.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 28px #1c31500a;margin-bottom:0;min-width:0}
+#status{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#f5f7fb;border-radius:12px;color:#526178;font-size:.92rem}
+.dot{width:8px;height:8px;border-radius:50%;background:#9aa8bb;flex:none}
+#status.connected .dot{background:#24a477}
+.section-title{font-size:.88rem;font-weight:700;color:#526178;margin:0 0 12px}
+.row{display:flex;gap:9px;flex-wrap:wrap}
+input,button{font:inherit;min-height:46px;border-radius:11px}
+input{border:1px solid #d7deea;padding:0 13px;min-width:0;color:var(--ink);background:#fff}
+input:focus{outline:3px solid #dce7ff;border-color:#7e9ce4}
+button{border:0;padding:0 17px;background:var(--blue);color:#fff;font-weight:650;cursor:pointer;transition:background .16s,transform .16s,opacity .16s}
+button:hover{background:var(--blue-dark)}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.secondary{background:#edf2fb;color:#294b88}
+button.secondary:hover{background:#e1eafb}
+#code{flex:1;width:150px}
+.roomline{margin:15px 0 0;color:var(--muted);font-size:.9rem}
+#room{color:var(--ink);font-size:1.15rem;letter-spacing:.12em}
+.game{padding:22px}
+.game-top{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:.9rem}
+#round{font-weight:750;color:var(--ink)}
+.progress{height:6px;background:#edf1f6;border-radius:10px;overflow:hidden;margin:12px 0 22px}
+#progressbar{height:100%;width:0;background:#7292dc;border-radius:10px;transition:width .35s ease}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}
+.scorebox{background:#f7f9fc;border:1px solid #edf0f5;border-radius:13px;padding:13px;text-align:center}
+.scorebox span{display:block;color:var(--muted);font-size:.83rem}
+.scorebox strong{display:block;font-size:1.8rem;margin-top:2px;font-variant-numeric:tabular-nums}
+.scorebox.bump strong{animation:bump .35s ease}
+@keyframes bump{0%{transform:scale(1)}45%{transform:scale(1.18);color:var(--blue)}100%{transform:scale(1)}}
+.question-wrap{text-align:center;padding:22px 8px 18px;border-radius:14px;transition:background .2s}
+.question-wrap.intermediate{background:#fff3e4;border:1px solid #ffd29b}
+.question-wrap.reading{background:#eef5ff;border:1px solid #cbdcff}
+#modeLabel{display:inline-block;padding:5px 10px;border-radius:999px;background:#edf2fb;color:#38558d;font-size:.82rem;font-weight:750;margin-bottom:10px}
+.question-wrap.intermediate #modeLabel{background:#ffe0b8;color:#98520c}
+#repeatReading{display:none;margin:10px auto 0;min-height:38px}
+#question{font-size:clamp(1.7rem,6vw,2.5rem);font-weight:750;min-height:1.5em;letter-spacing:.02em}
+#question.reveal{animation:reveal .28s ease}
+@keyframes reveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.answer-row{display:flex;gap:9px;max-width:430px;margin:0 auto}
+#answer{flex:1;width:100%;font-size:1.05rem}
+#send{min-width:112px}
+#result{text-align:center;font-weight:800;font-size:1.12rem;margin:14px 0 0;min-height:1.7em;color:var(--blue);transition:color .2s}#result.feedback{animation:feedbackPop .32s ease}#result.good{color:#16845b}#result.bad{color:#d14b55}@keyframes feedbackPop{0%{opacity:.35;transform:scale(.92)}65%{opacity:1;transform:scale(1.06)}100%{transform:scale(1)}}
+.note{color:var(--muted);font-size:.82rem;text-align:center;margin:13px 0 0}
+
+.solo-card{border:1px solid #dce5f5;background:#fff}
+.solo-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.solo-actions button{min-height:52px}
+.solo-records{margin:12px 0;padding:11px 12px;background:#fff8e8;border:1px solid #f3dfae;border-radius:11px;text-align:center;font-size:.88rem;font-weight:750;color:#805b16}
+.solo-hud{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+.solo-stat{background:#f5f7fb;border-radius:12px;padding:12px;text-align:center}
+.solo-stat span{display:block;color:var(--muted);font-size:.8rem}
+.solo-stat strong{display:block;font-size:1.55rem;font-variant-numeric:tabular-nums}
+#soloQuestion{font-size:clamp(1.8rem,6vw,2.5rem);font-weight:800;text-align:center;padding:18px 8px;background:#fff3e4;border:1px solid #ffd29b;border-radius:14px;margin:12px 0}
+#soloStatus{text-align:center;min-height:1.6em;font-weight:750;color:var(--blue)}
+#soloAnswerRow{display:flex;gap:9px}
+#soloAnswer{flex:1;width:100%;font-size:1.1rem}
+#soloRestart{display:none;margin:12px auto 0}
+
+/* 履歴・実績は左側でコンパクトに */
+#historyPanel,#achievementsPanel{padding:15px}
+#historyPanel .section-title,#achievementsPanel .section-title{margin-bottom:7px}
+#historyPanel .note,#achievementsPanel .note{font-size:.76rem;margin-bottom:6px!important}
+#historyList,#achievementList{font-size:.8rem!important;line-height:1.45}
+#historySummary{font-size:.78rem}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "room" "game" "solo" "friends" "history" "achievements"}}
+/* スマホ横向き：画面幅を活かして2列で遊べるようにする */
+@media(max-width:900px) and (orientation:landscape){
+ body{padding:8px 10px 18px}
+ main{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"header header" "room room" "game game" "achievements achievements" "friends history" "solo solo";gap:10px}
+ header{margin:2px 0 6px}
+ .logo{width:34px;height:34px;font-size:19px;border-radius:10px}
+ h1{font-size:1.3rem;margin:4px 0}
+ .lead{font-size:.78rem}
+ .panel{padding:12px;border-radius:13px}
+ .game{padding:12px}
+ .section-title{margin-bottom:8px}
+ #roomPanel .section-title{margin-top:10px!important}
+ #roomPanel .note{margin-top:4px!important}
+ .solo-actions{grid-template-columns:1fr 1fr;gap:7px}
+ .solo-actions button{min-height:42px;padding:5px 8px;font-size:.82rem}
+ .solo-records{padding:7px;font-size:.76rem;margin:8px 0}
+ .solo-hud{margin:8px 0;gap:6px}
+ .solo-stat{padding:7px 4px}
+ .solo-stat strong{font-size:1.2rem}
+ #soloQuestion{font-size:1.45rem;padding:9px 5px;margin:8px 0}
+ .question-wrap{padding:10px 6px}
+ #question{font-size:1.7rem}
+ .progress{margin:7px 0 10px}
+ .scores{gap:6px}
+ .scorebox{padding:7px}
+ .scorebox strong{font-size:1.35rem}
+ input,button{min-height:40px}
+ .answer-row{gap:6px}
+ #answer{font-size:.95rem}
+ #send{min-width:90px;padding:0 10px}
+}
+@media(max-width:480px){.solo-actions{grid-template-columns:1fr}.solo-hud{gap:6px}.solo-stat{padding:9px 4px}}
+
+@media(max-width:480px){body{padding:18px 12px 32px}.panel{padding:17px}.game{padding:17px}.row button{flex:1}.answer-row button{flex:0 0 auto}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Chic palette: warm ivory, deep forest, muted sage and champagne */
+:root{color-scheme:light;--ink:#26352f;--muted:#78827a;--line:#e3dfd4;--blue:#526b5d;--blue-dark:#3d5548;--pale:#e9eee8;--green:#54745d}
+body{background:#f3f1eb;color:var(--ink)}
+#friendsPanel.friend-view-open,#myProfilePanel{background:#f3f1eb}
+.panel{background:#fffefa;border-color:#e4dfd3;box-shadow:0 8px 28px #302d2410}
+.logo{background:#e8ece5;color:#526b5d}
+h1{color:#293a32}
+.lead,.note,.section-title{color:#78827a}
+#openFriends,#openMyProfile{background:#e8ece5;color:#40594b;border:1px solid #d8dfd5}
+#openFriends:hover,#openMyProfile:hover{background:#dce5dc}
+button{background:#526b5d;color:#fff}
+button:hover{background:#3d5548}
+button.secondary{background:#e9ece5;color:#40594b;border:1px solid #dce1d7}
+button.secondary:hover{background:#dfe6dc}
+input,select{background:#fffefa;color:#26352f;border-color:#dcd8cc}
+input:focus{outline:3px solid #e0e8df;border-color:#8da08f}
+#status{background:#eeeee7;color:#66736a}
+.dot{background:#a7aaa0}
+#status.connected .dot{background:#64836a}
+#room{color:#40594b}
+.progress{background:#e9e6dc}
+#progressbar{background:#829783}
+.scorebox{background:#f5f4ee;border-color:#e7e3d9}
+.scorebox.bump strong{color:#526b5d}
+.question-wrap.intermediate{background:#f5efe3;border-color:#e5d6b8}
+.question-wrap.reading{background:#edf1eb;border-color:#d6e0d5}
+#modeLabel{background:#e8ece5;color:#526b5d}
+.question-wrap.intermediate #modeLabel{background:#eadfc9;color:#806b48}
+#result{color:#526b5d}
+#result.good{color:#557b60}
+#result.bad{color:#b85f58}
+.solo-card{background:#fffefa;border-color:#e4dfd3}
+.solo-profile{background:#f1f2ec;border-color:#e0e2d8}
+.solo-records{background:#f5f0e5;border-color:#e7dcc3}
+.character-choice{background:#fffefa;border-color:#e3dfd4}
+.character-choice.selected{border-color:#718a75;background:#edf1e9;box-shadow:0 0 0 2px #718a7522}
+.character-choice span{color:#35483d}
+#closeFriends,#closeMyProfile{background:#e8ece5;color:#40594b;box-shadow:0 2px 10px #302d2415}
+#closeFriends:hover,#closeMyProfile:hover{background:#dce5dc}
+#friendProfile{background:#f1f3ed;border-color:#dce3d8}
+#friendProfile .profile-stat,#myProfileContent .profile-stat{background:#fffefa;border-color:#e5e1d7}
+#myProfileContent .profile-section{background:#fffefa;border-color:#e4dfd3}
+.achievement-card{background:#fffefa;border-color:#e4dfd3}
+.achievement-card.locked{background:#f3f1eb}
+#battleIntro{background:radial-gradient(ellipse at 50% 35%,#637b6a 0%,#354d40 52%,#202f29 100%)}
+.intro-player{background:linear-gradient(160deg,#ffffff24,#ffffff0a);border-color:#d8d0b580;box-shadow:0 12px 30px #101c1755}
+.intro-index{background:#e4d5ad;color:#3e4437}
+.intro-character-name,#battleIntroHint{color:#e4e8df}
+.intro-name{text-shadow:0 2px 5px #1d2c24}
+.intro-achievement{border-color:#d8c69a;background:linear-gradient(100deg,#f4ead0,#dfcca0);color:#4b422d}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#e4e8df}
+.intro-title{border-color:#c5d1c1;background:#e8eee5;color:#3d5548}
+#battleIntroVs{color:#e5d7b5;text-shadow:0 5px 0 #65563e,0 8px 18px #0007}
+#battleIntroStart{background:#e5d7b5;color:#344338;box-shadow:0 5px 0 #a9966d}
+
+
+/* Dark navy + electric blue theme */
+:root{color-scheme:dark;--ink:#edf4ff;--muted:#9aaec8;--line:#244a7a;--blue:#2878e8;--blue-dark:#155fc5;--pale:#10294a;--green:#55c58a}
+body{background:#080e19;color:#edf4ff}
+#friendsPanel.friend-view-open,#myProfilePanel{background:#080e19}
+.panel,.solo-card{background:#101a2a;border:1px solid #245a9b;box-shadow:0 10px 30px #0006}
+h1{color:#f2f7ff}
+.lead,.note,.section-title{color:#9aacc5}
+.logo{background:#102b4d;color:#70b5ff}
+#openFriends,#openMyProfile{background:#10294a;color:#d9ebff;border:1px solid #2878e8}
+#openFriends:hover,#openMyProfile:hover{background:#173b68}
+button{background:#2878e8;color:#fff}
+button:hover{background:#155fc5}
+button.secondary{background:#10294a;color:#d9ebff;border:1px solid #2878e8}
+button.secondary:hover{background:#173b68}
+input,select{background:#0b1422;color:#edf4ff;border:1px solid #2862a2}
+input::placeholder{color:#7187a4}
+input:focus{outline:3px solid #174d8b;border-color:#56a4ff}
+#status{background:#111f32;color:#b5c7df}
+.dot{background:#7187a4}
+#status.connected .dot{background:#55c58a}
+#room{color:#e5f1ff}
+.progress{background:#1b2c43}
+#progressbar{background:#3b91ff}
+.scorebox{background:#0c1727;border:1px solid #244a7a}
+.scorebox span{color:#9aacc5}
+.scorebox.bump strong{color:#70b5ff}
+.question-wrap.intermediate{background:#201b19;border:1px solid #8d623a}
+.question-wrap.reading{background:#0d2038;border:1px solid #2862a2}
+#modeLabel{background:#10294a;color:#a9d2ff}
+.question-wrap.intermediate #modeLabel{background:#49301d;color:#ffd19b}
+#result{color:#8fc4ff}
+#result.good{color:#65d69a}
+#result.bad{color:#ff8585}
+.solo-profile{background:#0c1727;border:1px solid #244a7a}
+.solo-profile span{color:#9aacc5}
+.solo-records{background:#172238;border:1px solid #35527b;color:#e6efff}
+.character-choice{background:#0c1727;border:1px solid #244a7a;color:#edf4ff}
+.character-choice.selected{border-color:#4b9cff;background:#10294a;box-shadow:0 0 0 2px #2878e833}
+.character-choice span{color:#e5f1ff}
+#closeFriends,#closeMyProfile{background:#10294a;color:#d9ebff;border:1px solid #2878e8;box-shadow:0 2px 10px #0006}
+#closeFriends:hover,#closeMyProfile:hover{background:#173b68}
+#friendProfile{background:#0c1727;border:1px solid #245a9b}
+#friendProfile .profile-stat,#myProfileContent .profile-stat{background:#0b1422;border:1px solid #244a7a}
+#myProfileContent .profile-section{background:#101a2a;border:1px solid #245a9b}
+#myProfileHistory{color:#b5c7df}
+.achievement-card{background:#0c1727;border:1px solid #244a7a;color:#edf4ff}
+.achievement-card.locked{background:#111a28}
+.achievement-card small{color:#9aacc5}
+#battleIntro{background:radial-gradient(ellipse at 50% 35%,#153e70 0%,#0b1b32 52%,#050a12 100%)}
+.intro-player{background:linear-gradient(160deg,#15375b,#0b1728);border:2px solid #3989e8;box-shadow:0 12px 30px #0009}
+.intro-index{background:#3b91ff;color:#061426}
+.intro-character-name,#battleIntroHint{color:#c6dcf7}
+.intro-name{color:#f2f7ff;text-shadow:0 2px 5px #000}
+.intro-achievement{border:1px solid #75b8ff;background:#163c66;color:#eaf5ff}
+.intro-achievement.empty{border-color:#ffffff45;background:#ffffff16;color:#c6dcf7}
+.intro-title{border:1px solid #3989e8;background:#10294a;color:#d9ebff}
+#battleIntroVs{color:#70b5ff;text-shadow:0 5px 0 #123b70,0 8px 18px #000}
+#battleIntroStart{background:#2878e8;color:#fff;box-shadow:0 5px 0 #155fc5}
+
+
+/* Hide the match status panel until an actual match begins */
+#gamePanel{display:none}
+#gamePanel.match-active{display:block}
+
+/* Solo training status appears only after the training session starts */
+#soloPanel .solo-hud,
+#soloPanel #soloQuestion,
+#soloPanel #soloAnswerRow,
+#soloPanel #soloStatus,
+#soloPanel #soloRestart{display:none}
+#soloPanel.solo-active .solo-hud,
+#soloPanel.solo-active #soloQuestion,
+#soloPanel.solo-active #soloAnswerRow,
+#soloPanel.solo-active #soloStatus{display:flex}
+#soloPanel.solo-active .solo-hud{display:grid}
+#soloPanel.solo-active #soloQuestion,
+#soloPanel.solo-active #soloStatus{display:block}
+#soloPanel.solo-finished .solo-hud,
+#soloPanel.solo-finished #soloQuestion,
+#soloPanel.solo-finished #soloStatus,
+#soloPanel.solo-finished #soloRestart{display:block}
+#soloPanel.solo-finished .solo-hud{display:grid}
+
+/* Finish dark styling for mode selector and solo-training surfaces */
+#gameMode,#tournamentMode{background:#0b1422!important;color:#edf4ff!important;border:1px solid #3989e8!important}
+#gameMode option,#tournamentMode option{background:#0b1422;color:#edf4ff}
+#soloPanel,#soloPanel *{color-scheme:dark}
+#soloPanel .solo-profile,#soloPanel .solo-records,#soloPanel .solo-stat,
+#soloPanel #soloQuestion,#soloPanel #soloAnswerRow,
+#soloPanel #soloAnswer,#soloPanel #soloStatus{
+ background-color:#0c1727;
+ color:#edf4ff;
+ border-color:#2862a2;
+}
+#soloPanel #soloQuestion{background:#10294a;border:1px solid #3989e8}
+#soloPanel .solo-stat{background:#101f33;border:1px solid #2862a2;border-radius:12px}
+#soloPanel .solo-stat span,#soloPanel .solo-profile span{color:#9aacc5}
+#soloPanel #soloAnswer{background:#0b1422;color:#edf4ff;border:1px solid #3989e8}
+#soloPanel #soloAnswer::placeholder{color:#7187a4}
+#soloPanel #soloStatus{background:transparent;border:0;color:#a9c7eb}
+
+
+#starterCharacterModal{display:none;position:fixed;inset:0;z-index:3000;background:#030914ed;align-items:center;justify-content:center;padding:18px;overflow:auto}#starterCharacterModal.show{display:flex}#starterCharacterBox{width:min(100%,760px);max-height:94dvh;overflow:auto;background:#101a2a;border:2px solid #3989e8;border-radius:22px;padding:22px;color:#edf4ff;text-align:center;box-shadow:0 20px 70px #000b}#starterCharacterGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.starter-choice{background:#0b1422;border:2px solid #244a7a;border-radius:14px;padding:8px;cursor:pointer;min-width:0}.starter-choice.selected{border-color:#70b5ff;background:#15365a;box-shadow:0 0 0 2px #3989e844}.starter-choice img{width:100%;max-width:110px;height:100px;object-fit:contain}.starter-choice span{display:block;font-weight:750;font-size:.88rem}.starter-choice small{color:#9aacc5}@media(max-width:480px){#starterCharacterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#starterCharacterBox{padding:16px}}
+
+/* 最近の対戦・称号/実績はプロフィール画面だけに表示 */
+#historyPanel,#achievementsPanel{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <button id="openFriends" type="button" class="secondary">👥 フレンド</button>
+ <button id="openMyProfile" type="button" class="secondary">👤 マイプロフィール</button>
+ <div class="logo" aria-hidden="true">🧮</div>
+ <h1>そろばんバトル</h1>
+ <p class="lead">最大3人で同じ問題に挑戦。全10問で勝負しよう。</p>
+</header>
+<section id="myProfilePanel" aria-label="マイプロフィール"><button id="closeMyProfile" type="button" aria-label="閉じる">×</button><div id="myProfileContent" class="panel"><h2 style="margin-top:0">👤 マイプロフィール</h2><p class="note">プロフィールを読み込み中...</p></div></section>
+<section class="panel" id="roomPanel">
+ <div id="status" role="status"><span class="dot"></span><span id="statusText">サーバーに接続中...</span></div>
+ <p class="section-title" style="margin-top:20px">プレイヤー名</p>
+ <div class="row"><input id="playerName" maxlength="16" autocomplete="nickname" placeholder="プレイヤー名（16文字まで）" aria-label="プレイヤー名"></div>
+ <p class="section-title" style="margin-top:20px">ゲームモード（ルームを作る人が選択）</p>
+ <div class="row"><select id="gameMode" aria-label="ゲームモード" style="min-height:46px;border:1px solid #d7deea;border-radius:11px;padding:0 12px;background:white;color:var(--ink);width:100%;font:inherit"><option value="beginner">初級：通常問題・1点</option><option value="intermediate">中級：少し難しい問題・2点</option><option value="reading">読み上げ算：音声を聞いて答える・1点</option></select></div>
+ <p class="note" style="text-align:left;margin-top:7px">参加する人には、ルーム作成者が選んだモードが自動で適用されるよ。</p>
+ <p class="section-title" style="margin-top:20px">作成するルーム番号（1〜99）</p>
+ <div class="row"><input id="createCode" type="number" inputmode="numeric" min="1" max="99" step="1" autocomplete="off" placeholder="好きな番号（例：25）" aria-label="作成するルーム番号"></div>
+ <p class="note" style="text-align:left;margin-top:7px">ルームを作る人が番号を決めてね。同じ番号が使用中なら別の番号を選ぼう！</p>
+ <p class="section-title" style="margin-top:20px">対戦ルーム</p>
+ <div class="row">
+  <button id="create">ルームを作る</button>
+  <input id="code" type="number" inputmode="numeric" min="1" max="99" step="1" autocomplete="off" placeholder="1〜99" aria-label="1から99のルームコード">
+  <button id="join" class="secondary">参加する</button>
+ </div>
+ <p class="roomline">ルームコード：<strong id="room">---</strong> <button id="copyRoom" class="secondary" style="min-height:34px;padding:0 11px;font-size:.82rem">コードをコピー</button></p>
+
+</section>
+<section class="panel solo-card" id="soloPanel">
+ <p class="section-title">1人用トレーニング</p>
+ <p class="note" style="text-align:left;margin:0 0 12px">中級の計算問題に挑戦！オンライン対戦とは別に遊べるよ。</p>
+ <div id="soloProfile" class="solo-profile"><img id="soloProfileAvatar" src="/characters/character-1.svg" alt="自分のキャラクター"><div><strong id="soloProfileName">プレイヤー</strong><span id="soloProfileBadge">マイプロフィール</span></div></div>
+ <div class="solo-actions">
+  <button id="selectCpu" type="button" class="secondary">🤖 CPU対戦（級を選んで対決）</button>
+  <button id="selectMarathon" type="button" class="secondary">🏃 マラソン（1問30秒・ミス3回で終了）</button>
+  <button id="selectTimeAttack" type="button" class="secondary">⏱ タイムアタック（60秒）</button>
+ </div>
+ <div id="cpuSettings" style="display:none;margin:12px 0;padding:14px;border:1px solid #2878e8;border-radius:12px;background:#0c1727">
+  <label for="cpuGrade" style="display:block;font-weight:750;margin-bottom:8px">🤖 対戦するCPUの級</label>
+  <select id="cpuGrade" style="width:100%;min-height:44px;border-radius:10px;padding:0 12px;background:#0b1422;color:#edf4ff;border:1px solid #2862a2;font:inherit">
+   <option value="8">8級（入門）</option><option value="7">7級</option><option value="6">6級</option><option value="5">5級</option><option value="4">4級</option><option value="3">3級</option><option value="2">2級</option><option value="1">1級（最強）</option>
+  </select>
+  <p class="note" style="text-align:left;margin:7px 0 0">全10問の勝負！先に正解した方に1点入るよ。</p>
+ </div>
+ <div class="solo-actions" style="margin-top:9px">
+  <button id="onlineMarathon" type="button">🏃 マラソンをオンライン対戦</button>
+  <button id="onlineTimeAttack" type="button">⏱ タイムアタックをオンライン対戦</button>
+ </div>
+ <p class="note" style="margin-top:8px">オンライン対戦はルームを作成して、上に表示される1〜99のルーム番号を友達に送ってね。参加する人は番号を入力！</p>
+ <div id="soloRecords" class="solo-records" aria-live="polite">🏆 マラソン最高記録：0問　｜　タイムアタック最高記録：0問</div>
+ <button id="soloStart" type="button" style="width:100%;margin-top:10px" disabled>スタート</button>
+ <div class="solo-hud">
+  <div class="solo-stat"><span id="soloMainLabel">スコア</span><strong id="soloScore">0</strong></div>
+  <div class="solo-stat"><span>ミス</span><strong id="soloMistakes">0 / 3</strong></div>
+  <div class="solo-stat"><span id="soloTimeLabel">1問の残り</span><strong id="soloTime">--</strong></div>
+ </div>
+ <div id="soloQuestion">モードを選んでスタート！</div>
+ <div id="soloAnswerRow">
+  <input id="soloAnswer" type="number" inputmode="numeric" placeholder="答えを入力" aria-label="1人用の答え" disabled>
+  <button id="soloSubmit" type="button" disabled>回答する</button>
+ </div>
+ <p id="soloStatus" aria-live="polite">正解を重ねてハイスコアを目指そう！</p>
+ <button id="soloRestart" type="button" class="secondary">もう一度遊ぶ</button>
+</section>
+<section class="panel" id="friendsPanel"><button id="closeFriends" type="button" aria-label="ホーム画面に戻る" title="ホーム画面に戻る">×</button><h2 style="margin:0 0 8px;text-align:center;font-size:1.35rem">フレンド</h2><p class="section-title"><p class="note" style="text-align:left;margin:0 0 12px">名前で検索して申請しよう。オンラインの友達には対戦招待を送れるよ。</p><div class="row"><input id="friendSearch" placeholder="友達の名前を入力" maxlength="16" aria-label="フレンド検索"><button id="searchFriends">検索</button></div><ul id="searchResults" style="padding-left:20px;color:#526178"></ul><div style="margin-top:18px;padding:14px;border:1px solid #dce5f5;border-radius:13px;background:#f8faff">
+ <p class="section-title" style="margin:0 0 8px">🏆 大会を主催する（最大16人）</p>
+ <p class="note" style="text-align:left;margin:0 0 9px">招待したいオンラインのフレンドにチェック。主催者も参加するよ。</p>
+ <label style="display:block;font-size:.86rem;margin-bottom:8px">大会の問題
+  <select id="tournamentMode" style="display:block;width:100%;margin-top:5px;min-height:40px;border:1px solid #d7deea;border-radius:9px;padding:0 10px;background:white;color:var(--ink);font:inherit">
+   <option value="beginner">初級</option><option value="intermediate">中級</option>
+  </select>
+ </label>
+ <div id="tournamentFriendList" style="display:grid;gap:6px;margin:8px 0"><span class="note">オンラインのフレンドがここに表示されるよ。</span></div>
+ <button id="createTournament" type="button" style="width:100%;margin-top:8px">選んだフレンドを招待して大会作成</button>
+ <div id="tournamentInviteNotice" aria-live="polite"></div>
+ <div id="tournamentInfo" style="margin-top:10px"></div>
+ <button id="startTournament" type="button" style="display:none;width:100%;margin-top:8px">大会開始！</button>
+</div>
+<section id="friendProfile" aria-live="polite"><div class="row" style="align-items:center;justify-content:space-between"><strong>フレンドプロフィール</strong><button id="closeFriendProfile" type="button" class="secondary" style="min-height:34px;padding:0 12px">閉じる</button></div><div id="friendProfileContent"></div></section><p class="section-title" style="margin-top:18px">フレンド一覧</p><ul id="friendList" style="padding-left:20px;color:#526178"><li>まだフレンドはいません。</li></ul><div id="incomingRequests"></div><div id="inviteNotice" aria-live="polite"></div></section>
+<section id="battleIntro" aria-live="polite"><div id="battleIntroInner"><div style="font-size:.82rem;letter-spacing:.2em;font-weight:950;color:#dce8ff">SOROBAN BATTLE</div><h2 style="font-size:clamp(1.35rem,4vw,2rem);margin:8px 0 0">バトルプロフィール</h2><p style="margin:5px 0;color:#dce8ff;font-size:.85rem">対戦相手のキャラクター・名前・実績をチェック！</p><div id="battleIntroCards"></div><div id="battleIntroVs">VS</div><p id="battleIntroHint">準備はいい？</p><button id="battleIntroStart" type="button">バトル開始！</button></div></section>
+<section class="panel game" id="gamePanel">
+ <div class="game-top"><span>対戦状況</span><strong id="round">0 / 10 問</strong></div>
+ <div class="progress" aria-hidden="true"><div id="progressbar"></div></div>
+ <div class="scores" id="scores">
+  <div class="scorebox"><span>自分の得点</span><strong>0</strong></div>
+  <div class="scorebox"><span>相手の得点</span><strong>0</strong></div>
+ </div>
+ <div class="question-wrap" id="questionWrap"><div id="modeLabel">初級</div><div id="question" aria-live="polite">相手の参加を待っています</div><button id="repeatReading" class="secondary" type="button">読み上げる</button><p id="speechStatus" class="note" aria-live="polite"></p></div>
+ <div class="answer-row">
+  <input id="answer" type="number" inputmode="numeric" placeholder="答えを入力" aria-label="答え" disabled>
+  <button id="send" disabled>回答する</button>
+ </div>
+ <p id="result" aria-live="polite"></p>
+ <p class="note">初級・読み上げ算は1点、中級は2点！間違えても正解が出るまでは何度でも挑戦できるよ。</p>
+</section>
+<section class="panel" id="achievementsPanel"><p class="section-title">称号・実績</p><p class="note" style="text-align:left;margin:0 0 10px">実績はこの端末に保存されます。</p><p id="titleText" style="font-weight:750;margin:0 0 8px">見習いプレイヤー</p><ul id="achievementList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"><li>対戦をして実績を解除しよう！</li></ul></section>
+<section class="panel" id="historyPanel"><p class="section-title">最近の対戦</p><p class="note" style="text-align:left;margin:0 0 10px">対戦履歴はこの端末に最大20件保存されます。</p><p id="historySummary" class="note" style="text-align:left;margin:0 0 8px">まだ対戦履歴はありません。</p><ul id="historyList" style="padding-left:20px;margin:0;color:#526178;font-size:.9rem"></ul></section>
 </main>
+
+<section id="starterCharacterModal" role="dialog" aria-modal="true" aria-labelledby="starterTitle"><div id="starterCharacterBox"><h2 id="starterTitle">🎮 はじめてのキャラクター選択！</h2><p>そろばんバトルへようこそ！最初の相棒を1体選んでね。</p><div id="starterCharacterGrid"></div><button id="starterChoose" type="button" disabled>このキャラクターに決定！</button><p class="note">選んだキャラクターはプロフィールからいつでも変更できるよ。</p></div></section>
 <script>
-let socket, playerIndex=-1, scores=[0,0], canAnswer=false;
 const $=id=>document.getElementById(id);
+let socket, playerIndex=-1, scores=[], canAnswer=false, previousScores=[], savedResult=false, lastSpokenRound=-1, currentMode="beginner", currentSpeechNumbers=[], speechReady=false, battleIntroShown=false;
+let userId=localStorage.getItem("sorobanUserId")||"";
+let starterSelectionPending=localStorage.getItem("sorobanStarterSelectionPending")==="1";
+if(!userId){starterSelectionPending=true;localStorage.setItem("sorobanStarterSelectionPending","1");}
+const savedName=localStorage.getItem("sorobanPlayerName")||"";
+let history=JSON.parse(localStorage.getItem("sorobanMatchHistory")||"[]");
+function renderHistory(){const wins=history.filter(x=>x.result==="win").length;const losses=history.filter(x=>x.result==="loss").length;const draws=history.filter(x=>x.result==="draw").length;$("historySummary").textContent=history.length?`対戦 ${history.length}回 ・ ${wins}勝 ${losses}敗 ${draws}分`:"まだ対戦履歴はありません。";$("historyList").innerHTML="";history.slice(0,5).forEach(x=>{const li=document.createElement("li");li.textContent=`${x.date}　${x.opponent} と対戦：${x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け"}（${x.mine} - ${x.theirs}）`; $("historyList").appendChild(li);});renderAchievements(wins,history.length);}
+function renderAchievements(wins,total){const items=[];if(total>=1)items.push("初対戦：はじめての試合を完了");if(wins>=1)items.push("初勝利：はじめて勝った");if(wins>=5)items.push("勝利コレクター：5勝達成");if(total>=10)items.push("バトル好き：10試合達成");$("titleText").textContent=wins>=10?"そろばんマスター":wins>=5?"勝利コレクター":wins>=1?"チャレンジャー":"見習いプレイヤー";$("achievementList").innerHTML="";(items.length?items:["対戦をして実績を解除しよう！"]).forEach(item=>{const li=document.createElement("li");li.textContent=item;$("achievementList").appendChild(li);});}
+renderHistory();
+$("playerName").value=savedName;
+function playerName(){const name=$("playerName").value.trim().slice(0,16)||"プレイヤー";localStorage.setItem("sorobanPlayerName",name);return name;}
+$("playerName").addEventListener("input",()=>{const name=$("playerName").value.trim().slice(0,16);if(name)localStorage.setItem("sorobanPlayerName",name);else localStorage.removeItem("sorobanPlayerName");});
+$("playerName").addEventListener("change",()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"update_name",name:playerName()}));});
+$("playerName").addEventListener("change",updateSoloProfile);
+function setStatus(message,connected=false){$("statusText").textContent=message;$("status").classList.toggle("connected",connected);}
 function connect(){
  const proto=location.protocol==="https:"?"wss:":"ws:";
  socket=new WebSocket(`${proto}//${location.host}`);
- socket.onopen=()=>{$("status").textContent="サーバーに接続しました。ルームを作るか参加してね。";};
- socket.onclose=()=>{$("status").textContent="サーバーとの接続が切れました。ページを再読み込みしてね。";};
- socket.onerror=()=>{$("status").textContent="接続できません。サーバーが公開されているか確認してね。";};
+ socket.onopen=()=>{setStatus("サーバーに接続しました。ルームを作るか参加してね。",true);socket.send(JSON.stringify({type:"register",userId,name:playerName()}));};
+ socket.onclose=()=>{setStatus("サーバーとの接続が切れました。ページを再読み込みしてね。");setAnswerEnabled(false);};
+ socket.onerror=()=>setStatus("接続できません。少し待ってから再読み込みしてね。");
  socket.onmessage=e=>{
   const m=JSON.parse(e.data);
-  if(m.type==="joined"){playerIndex=m.playerIndex;$("room").textContent=m.code;$("status").textContent="ルームに入りました。相手を待っています！";}
+  if(m.type==="registered"){userId=m.userId;localStorage.setItem("sorobanUserId",userId);socket.send(JSON.stringify({type:"profile_update",marathonBest:soloBest.marathon||0,timeBest:soloBest.time||0}));socket.send(JSON.stringify({type:"my_profile_request"}));return;}
+  if(m.type==="friends"){renderFriends(m);return;}
+  if(m.type==="profile_data"){renderFriendProfile(m.profile);return;}
+  if(m.type==="my_profile_data"){renderMyProfile(m.profile);if(starterSelectionPending)showStarterCharacterPicker();return;}
+  if(m.type==="achievement_equipped"){setStatus("プロフィールに実績を装備したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
+  if(m.type==="character_equipped"){setStatus("キャラクターを変更したよ！",true);socket.send(JSON.stringify({type:"my_profile_request"}));return;}
+  if(m.type==="search_results"){renderSearchResults(m.results||[]);return;}
+  if(m.type==="notice"){setStatus(m.message,true);return;}
+  if(m.type==="answer_result" && !m.correct){$("answer").value="";showFeedback(m.message||"ざんねん！不正解。もう一度！","bad");setAnswerEnabled(true);return;}
+  if(m.type==="friend_request_received"){setStatus(m.message||"フレンド申請が届いたよ",true);return;}
+  if(m.type==="game_invite"){showInvite(m);return;}
+  if(m.type==="tournament_invite"){showTournamentInvite(m);return;}
+  if(m.type==="tournament_state"){renderTournamentState(m);return;}
+  if(m.type==="tournament_champion"){showFeedback("🏆 大会優勝："+m.name+"！！","good");$("tournamentInfo").textContent="大会終了！優勝者："+m.name;$("startTournament").style.display="none";return;}
+  if(m.type==="session_replaced"){setStatus("同じアカウントが別の画面で接続しました。");return;}
+  if(m.type==="joined"){playerIndex=m.playerIndex;battleIntroShown=false;$("gamePanel").classList.remove("match-active");$("room").textContent=m.code;setStatus("ルームに入りました。相手を待っています！",true);}
   if(m.type==="state"){
+   $("gamePanel").classList.toggle("match-active",m.players>=2);
+   if(m.players>=2 && m.round===1 && !battleIntroShown){battleIntroShown=true;showBattleIntro(m.playerCards||m.names?.map(name=>({name,achievement:""}))||[]);}
    scores=m.scores||scores;
-   $("mine").textContent=scores[playerIndex]??0;
-   $("theirs").textContent=scores[1-playerIndex]??0;
-   $("round").textContent=`${m.round} / ${m.totalRounds}`;
-   $("status").textContent=m.players===2?"対戦中！":"相手の参加を待っています";
-   if(m.question){$("question").textContent=m.question;$("answer").value="";canAnswer=true;}
+   renderScores(m.names||[],scores);
+   previousScores=[...scores];
+   $("round").textContent=m.overtime?`延長戦 ${m.round-m.totalRounds}問目`:`${m.round} / ${m.totalRounds} 問`;
+   $("progressbar").style.width=m.overtime?"100%":`${(m.round/m.totalRounds)*100}%`;
+   setStatus(m.players>=2?"対戦中！":"相手の参加を待っています",true);
+   currentMode=m.mode||"beginner";
+   const modeNames={beginner:"初級",intermediate:"中級・2点",reading:"読み上げ算",marathonBattle:"マラソン対戦",timeBattle:"タイムアタック対戦"};
+   $("modeLabel").textContent=modeNames[currentMode]||"初級";
+   $("questionWrap").className="question-wrap "+(currentMode==="intermediate"?"intermediate":currentMode==="reading"?"reading":"");
+   $("repeatReading").style.display=currentMode==="reading"?"block":"none";
+   if(m.question){
+    $("question").classList.remove("reveal");void $("question").offsetWidth;
+    $("question").textContent=currentMode==="reading"?"読み上げを聞いて答えよう":m.question;$("question").classList.add("reveal");
+    if(currentMode==="reading" && Array.isArray(m.speechNumbers)){currentSpeechNumbers=m.speechNumbers;lastSpokenRound=m.round;$("repeatReading").textContent="読み上げる";$("speechStatus").textContent="ボタンを押すと数字を読み上げるよ。";}
+    $("answer").value="";$("result").textContent="";$("result").className="";
+    if(currentMode==="marathonBattle"||currentMode==="timeBattle"){
+     const mistakes=m.playerMistakes?.[playerIndex]||0;
+     const seconds=m.playerTimeLeft?.[playerIndex]??(currentMode==="marathonBattle"?m.questionSeconds:60);
+     const done=!!m.playerDone?.[playerIndex];
+     const answered=!!m.playerAnswered?.[playerIndex];
+     $("round").textContent=currentMode==="marathonBattle"?`問題 ${m.round||1} ・残り ${m.questionSeconds??30}秒`:`タイムアタック対戦 ・残り ${seconds}秒`;
+     $("result").textContent=done?"終了！相手の結果を待っています。":answered?"正解！相手の回答を待とう！":currentMode==="marathonBattle"?`ミス ${mistakes}/3 ・1問30秒`:`残り ${seconds}秒 ・不正解は5秒マイナス`;
+     setAnswerEnabled(!done&&!answered);
+     const boxes=$("scores").children;
+     [...boxes].forEach((box,i)=>{const label=box.querySelector("span");if(label){const t=currentMode==="marathonBattle"?`ミス ${m.playerMistakes?.[i]||0}/3`:`残り ${m.playerTimeLeft?.[i]??60}秒`;label.textContent=(m.names?.[i]||"プレイヤー")+" ・ "+t;}});
+    }else if(m.roundWinner!==null && m.roundWinner!==undefined){
+     showFeedback(m.roundWinner===playerIndex?(currentMode==="intermediate"?"正解！！2ポイントゲット！":"正解！！1ポイントゲット！"):"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
+     setAnswerEnabled(false);
+    }else if(m.overtime){
+     showFeedback(m.deuceStarted?"デュース！！ 2点差で決着！":"デュース中！ 2点差で決着！","good");
+     setAnswerEnabled(true);
+    }else{
+     $("result").textContent=currentMode==="intermediate"?"中級問題！先に正解した人が2点！":currentMode==="reading"?"読み上げ算！聞き取って答えよう！":"早押し勝負！先に正解した人が1点！";
+     setAnswerEnabled(true);
+    }
+   }else setAnswerEnabled(false);
   }
-  if(m.type==="finished"){$("result").textContent=m.winner===-1?"引き分け！":m.winner===playerIndex?"あなたの勝ち！":"あなたの負け！";canAnswer=false;}
-  if(m.type==="error")$("status").textContent=m.message;
-  if(m.type==="opponent_left")$("status").textContent="相手が退出しました。";
+  if(m.type==="finished"){
+   const message=m.winner===-1?"引き分け！":m.winner===playerIndex?`${m.names?.[playerIndex]||"あなた"} の優勝！`:`${m.names?.[m.winner]||"相手"} の優勝！`;
+   showFeedback("対戦終了！ "+message,m.winner===-1?"":"good");$("question").textContent="対戦終了";setAnswerEnabled(false);
+   if(!savedResult){const result=m.winner===-1?"draw":m.winner===playerIndex?"win":"loss";history.unshift({date:new Date().toLocaleDateString("ja-JP"),opponent:(m.names||[]).filter((_,i)=>i!==playerIndex).join("・")||"相手",result,mine:m.scores?.[playerIndex]??0,theirs:Math.max(0,...(m.scores||[]).filter((_,i)=>i!==playerIndex))});history=history.slice(0,20);localStorage.setItem("sorobanMatchHistory",JSON.stringify(history));renderHistory();savedResult=true;}
+  }
+  if(m.type==="error")setStatus(m.message);
+  if(m.type==="opponent_left"){setStatus("相手が退出しました。");setAnswerEnabled(false);}
  };
 }
-$("create").onclick=()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"create"}));};
-$("join").onclick=()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"join",code:$("code").value.trim()}));};
-$("send").onclick=()=>{if(canAnswer&&socket?.readyState===1){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));canAnswer=false;$("status").textContent="回答を送信したよ。相手の回答を待っています。";}};
+let introDismissTimer=null;
+function closeBattleIntro(){const root=$("battleIntro");root.classList.remove("show");if(introDismissTimer){clearTimeout(introDismissTimer);introDismissTimer=null;}}
+$("battleIntroStart").addEventListener("click",closeBattleIntro);
+function showBattleIntro(cards){
+ const root=$("battleIntro"),list=$("battleIntroCards");list.innerHTML="";
+ const names={first_match:"初対戦",first_win:"初勝利",five_wins:"勝利コレクター",ten_matches:"バトル好き",marathon_20:"マラソンランナー",time_30:"スピードスター",tournament_champ:"チャンピオン"};
+ const characters=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];
+ cards.slice(0,3).forEach((p,i)=>{
+  const card=document.createElement("div");card.className="intro-player";
+  const index=document.createElement("div");index.className="intro-index";index.textContent="PLAYER "+(i+1);
+  const avatar=document.createElement("img");avatar.className="intro-avatar";const characterId=Math.max(1,Math.min(8,Number(p.characterId)||1));avatar.src="/characters/character-"+characterId+".svg";avatar.alt=characters[characterId-1];
+  const characterName=document.createElement("div");characterName.className="intro-character-name";characterName.textContent=characters[characterId-1];
+  const name=document.createElement("div");name.className="intro-name";name.textContent=p.name||"プレイヤー";
+  const achievement=document.createElement("div");const id=p.achievement||"";
+  achievement.className="intro-achievement"+(id&&names[id]?"":" empty");achievement.textContent=id&&names[id]?"🏅 "+names[id]:"🏅 装備中の実績なし";
+  const title=document.createElement("div");title.className="intro-title";title.textContent="👑 "+(p.title||"見習いプレイヤー");
+  card.append(index,avatar,characterName,name,title,achievement);list.appendChild(card);
+ });
+ $("battleIntroVs").textContent=cards.length===2?"VS":"BATTLE";
+ $("battleIntroHint").textContent="プロフィールを確認したら、バトル開始！";
+ root.classList.add("show");
+ if(introDismissTimer)clearTimeout(introDismissTimer);
+ introDismissTimer=setTimeout(closeBattleIntro,9000);
+}
+
+function showStarterCharacterPicker(){const names=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];let choice=0;const grid=$("starterCharacterGrid");grid.innerHTML="";names.forEach((name,i)=>{const b=document.createElement("button");b.type="button";b.className="starter-choice"+(i===0?" selected":"");const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=name;const label=document.createElement("span");label.textContent=name;const kind=document.createElement("small");kind.textContent=[0,1,3,4,5,7].includes(i)?"かわいい系":"かっこいい系";b.append(img,label,kind);b.onclick=()=>{choice=i;grid.querySelectorAll(".starter-choice").forEach((x,j)=>x.classList.toggle("selected",j===i));$("starterChoose").disabled=false;};grid.appendChild(b);});$("starterChoose").disabled=false;$("starterChoose").onclick=()=>{selectedCharacterId=choice+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:selectedCharacterId}));localStorage.removeItem("sorobanStarterSelectionPending");starterSelectionPending=false;$("starterCharacterModal").classList.remove("show");};$("starterCharacterModal").classList.add("show");}
+
+let selectedCharacterId=1;
+function updateSoloProfile(){const avatar=$("soloProfileAvatar");if(avatar)avatar.src="/characters/character-"+selectedCharacterId+".svg";const name=$("soloProfileName");if(name)name.textContent=playerName();}
+function renderMyProfile(p){
+ selectedCharacterId=p.characterId||1;updateSoloProfile();
+ const root=$("myProfileContent");root.innerHTML="";
+ const heading=document.createElement("h2");heading.textContent="👤 "+(p.name||playerName())+" のプロフィール";heading.style.marginTop="0";root.appendChild(heading);
+ const title=document.createElement("p");title.className="note";title.textContent="称号："+p.title;root.appendChild(title);
+ const charSection=document.createElement("section");charSection.className="profile-section";const ch=document.createElement("h3");ch.textContent="🎭 マイキャラクター";ch.style.margin="0 0 6px";charSection.appendChild(ch);
+ const charPreview=document.createElement("img");charPreview.className="profile-character";charPreview.alt="選択中のキャラクター";charPreview.src="/characters/character-"+(p.characterId||1)+".svg";charSection.appendChild(charPreview);
+ const charNames=["はちまきネコ","ペンギン","ちびドラゴン","パンダ","柴犬","ゆきだるま","ロボット","うさぎ"];
+ const picker=document.createElement("div");picker.className="character-picker";
+ charNames.forEach((n,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="character-choice"+((p.characterId||1)===i+1?" selected":"");btn.setAttribute("aria-label",n);const img=document.createElement("img");img.src="/characters/character-"+(i+1)+".svg";img.alt=n;btn.title=n;const label=document.createElement("span");label.textContent=n;btn.append(img,label);btn.onclick=()=>{selectedCharacterId=i+1;updateSoloProfile();if(socket?.readyState===1)socket.send(JSON.stringify({type:"equip_character",characterId:i+1}));};picker.appendChild(btn);});
+ charSection.appendChild(picker);root.appendChild(charSection);
+ const grid=document.createElement("div");grid.className="profile-grid";
+ [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",Math.max(p.marathon_best||0,soloBest.marathon||0)+"問"],["タイムアタック最高",Math.max(p.time_best||0,soloBest.time||0)+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});root.appendChild(grid);
+ const ach=document.createElement("section");ach.className="profile-section";const ah=document.createElement("h3");ah.textContent="🏅 実績リスト";ah.style.margin="0 0 5px";ach.appendChild(ah);
+ const equipped=p.equippedAchievement||"";const equippedItem=(p.achievements||[]).find(a=>a.id===equipped);
+ const equippedLine=document.createElement("p");equippedLine.className="note";equippedLine.style.textAlign="left";equippedLine.textContent="プロフィールに装備中："+(equippedItem?equippedItem.name:"なし");ach.appendChild(equippedLine);
+ const catalog=document.createElement("div");catalog.id="achievementCatalog";
+ (p.achievements||[]).forEach(a=>{const card=document.createElement("div");card.className="achievement-card"+(a.unlocked?"":" locked");const info=document.createElement("div");const nm=document.createElement("strong");nm.textContent=(a.unlocked?"🏅 ":"🔒 ")+a.name;const desc=document.createElement("small");desc.textContent=a.unlocked?a.description:"獲得条件："+a.requirement;info.append(nm,desc);card.appendChild(info);if(a.unlocked){const btn=document.createElement("button");btn.className="secondary";btn.textContent=equipped===a.id?"装備中":"これを装備";btn.disabled=equipped===a.id;btn.onclick=()=>socket?.readyState===1&&socket.send(JSON.stringify({type:"equip_achievement",achievementId:a.id}));card.appendChild(btn);}catalog.appendChild(card);});
+ ach.appendChild(catalog);const clear=document.createElement("button");clear.className="secondary";clear.style.marginTop="10px";clear.textContent="実績を外す";clear.disabled=!equipped;clear.onclick=()=>socket?.readyState===1&&socket.send(JSON.stringify({type:"equip_achievement",achievementId:""}));ach.appendChild(clear);root.appendChild(ach);
+ const titleSection=document.createElement("section");titleSection.className="profile-section";const titleHeading=document.createElement("h3");titleHeading.textContent="👑 称号リスト";titleHeading.style.margin="0 0 8px";titleSection.appendChild(titleHeading);const currentTitle=document.createElement("p");currentTitle.className="note";currentTitle.textContent="現在の称号："+p.title;titleSection.appendChild(currentTitle);const titleList=document.createElement("div");titleList.id="achievementCatalog";(p.titles||[]).forEach(t=>{const item=document.createElement("div");item.className="achievement-card"+(t.unlocked?"":" locked");const label=document.createElement("strong");label.textContent=(t.unlocked?"👑 ":"🔒 ")+t.name;const req=document.createElement("small");req.textContent=t.unlocked?(t.name===p.title?"現在の称号":"獲得済み"): "獲得条件："+t.requirement;item.append(label,req);titleList.appendChild(item);});titleSection.appendChild(titleList);root.appendChild(titleSection);
+ const hist=document.createElement("section");hist.className="profile-section";const hh=document.createElement("h3");hh.textContent="⚔️ バトル履歴（直近20件）";hh.style.margin="0 0 8px";hist.appendChild(hh);
+ const list=document.createElement("ol");list.id="myProfileHistory";const recentMatches=p.recentMatches||history.slice(0,20);
+ if(recentMatches.length)recentMatches.slice(0,20).forEach(x=>{const li=document.createElement("li");li.textContent=x.date+"："+x.opponent+" と対戦 / "+(x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け")+"（"+x.mine+" - "+x.theirs+"）";list.appendChild(li);});else{const li=document.createElement("li");li.textContent="まだバトル履歴はありません。";list.appendChild(li);}hist.appendChild(list);root.appendChild(hist);
+}
+function openMyProfile(){ $("myProfilePanel").style.display="block";document.body.style.overflow="hidden";$("myProfileContent").innerHTML='<h2 style="margin-top:0">👤 マイプロフィール</h2><p class="note">プロフィールを読み込み中...</p>';if(socket?.readyState===1)socket.send(JSON.stringify({type:"my_profile_request"}));else renderMyProfile({name:playerName(),matches:history.length,wins:history.filter(x=>x.result==="win").length,losses:history.filter(x=>x.result==="loss").length,draws:history.filter(x=>x.result==="draw").length,tournament_wins:0,marathon_best:soloBest.marathon||0,time_best:soloBest.time||0,title:"ローカル記録",achievements:[]});}
+function closeMyProfile(){$("myProfilePanel").style.display="none";document.body.style.overflow="";}
+$("openMyProfile").addEventListener("click",openMyProfile);
+$("closeMyProfile").addEventListener("click",closeMyProfile);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("myProfilePanel").style.display==="block")closeMyProfile();});
+function openFriendsView(){
+ $("friendsPanel").classList.add("friend-view-open");
+ document.body.style.overflow="hidden";
+ $("closeFriends").focus();
+}
+function closeFriendsView(){
+ $("friendsPanel").classList.remove("friend-view-open");
+ document.body.style.overflow="";
+ $("openFriends").focus();
+}
+$("openFriends").addEventListener("click",openFriendsView);
+$("closeFriends").addEventListener("click",closeFriendsView);
+document.addEventListener("keydown",e=>{if(e.key==="Escape" && $("friendsPanel").classList.contains("friend-view-open"))closeFriendsView();});
+function renderSearchResults(results){const list=$("searchResults");list.innerHTML="";if(!results.length){list.textContent="見つからなかったよ。相手も一度サイトを開いているか確認してね。";return;}results.forEach(person=>{const li=document.createElement("li");const label=document.createElement("span");label.textContent=person.name+"（"+(person.online?"オンライン":"オフライン")+"） ";li.appendChild(label);const button=document.createElement("button");button.className="secondary";button.style.minHeight="34px";button.textContent=person.isFriend?"フレンド":person.pending?"申請中":"フレンド申請";button.disabled=person.isFriend||person.pending;button.onclick=()=>socket.send(JSON.stringify({type:"friend_request",targetId:person.id}));li.appendChild(button);list.appendChild(li);});}
+function renderFriendProfile(p){
+ const panel=$("friendProfile"),content=$("friendProfileContent");panel.style.display="block";content.innerHTML="";
+ const name=document.createElement("h3");name.style.margin="10px 0 2px";name.textContent=p.name;content.appendChild(name);
+ const avatar=document.createElement("img");avatar.className="profile-character";avatar.src="/characters/character-"+(p.characterId||1)+".svg";avatar.alt="フレンドのキャラクター";content.appendChild(avatar);
+ const meta=document.createElement("p");meta.className="note";meta.style.textAlign="left";const eq=(p.achievements||[]).find(a=>a.id===p.equippedAchievement);meta.textContent=(p.online?"🟢 オンライン":"⚪ オフライン")+" ・ "+p.title+(eq?" ・ 🏅 "+eq.name:"");content.appendChild(meta);
+ const grid=document.createElement("div");grid.className="profile-grid";
+ [["対戦数",p.matches+"回"],["勝利",p.wins+"勝"],["敗北",p.losses+"敗"],["引き分け",p.draws+"分"],["勝率",p.winRate+"%"],["大会優勝",p.tournament_wins+"回"],["マラソン最高",p.marathon_best+"問"],["タイムアタック最高",p.time_best+"問"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="profile-stat";const l=document.createElement("span");l.textContent=label;const v=document.createElement("strong");v.textContent=value;card.append(l,v);grid.appendChild(card);});content.appendChild(grid);
+ const recent=document.createElement("section");recent.className="profile-section";const recentHeading=document.createElement("h3");recentHeading.textContent="⚔️ 最近の対戦（直近20件）";recentHeading.style.margin="0 0 8px";recent.appendChild(recentHeading);const recentList=document.createElement("ol");recentList.id="friendRecentMatches";const recentMatches=p.recentMatches||[];if(recentMatches.length){recentMatches.forEach(x=>{const li=document.createElement("li");li.textContent=x.date+"："+x.opponent+" と対戦 / "+(x.result==="win"?"勝ち":x.result==="loss"?"負け":"引き分け")+"（"+x.mine+" - "+x.theirs+"）";recentList.appendChild(li);});}else{const li=document.createElement("li");li.textContent="まだ対戦履歴はありません。";recentList.appendChild(li);}recent.appendChild(recentList);content.appendChild(recent);
+ const heading=document.createElement("p");heading.className="section-title";heading.textContent="🏅 獲得した実績";content.appendChild(heading);const list=document.createElement("ul");list.style.paddingLeft="20px";list.style.margin="0";list.style.color="#526178";
+ if(p.achievements?.length)p.achievements.forEach(a=>{const li=document.createElement("li");li.textContent=a.name+"："+a.description;list.appendChild(li);});else{const li=document.createElement("li");li.textContent="まだ実績はないよ。ここから増やしていこう！";list.appendChild(li);}content.appendChild(list);panel.scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("closeFriendProfile").onclick=()=>{$("friendProfile").style.display="none";};
+function renderFriends(data){
+ const list=$("friendList"), tournamentList=$("tournamentFriendList");
+ list.innerHTML="";tournamentList.innerHTML="";
+ if(!data.friends.length){list.textContent="まだフレンドはいません。名前で検索して申請しよう！";tournamentList.textContent="フレンドを追加すると招待できるよ。";}
+ data.friends.forEach(person=>{
+  const li=document.createElement("li");
+  const profileButton=document.createElement("button");profileButton.type="button";profileButton.className="secondary";profileButton.style.minHeight="36px";profileButton.style.margin="3px 6px 3px 0";profileButton.textContent=person.name;profileButton.onclick=()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"profile_request",targetId:person.id}));};li.appendChild(profileButton);
+  const online=document.createElement("span");online.textContent=person.online?"🟢 オンライン":"⚪ オフライン";online.style.fontSize=".82rem";online.style.color="#718096";li.appendChild(online);
+  if(person.online){
+   const button=document.createElement("button");button.textContent="対戦に招待";button.style.minHeight="34px";button.onclick=()=>{const code=requestedRoomCode();if(!code)return;if(socket?.readyState===1)socket.send(JSON.stringify({type:"create_and_invite",code,name:playerName(),mode:$("gameMode").value,targetId:person.id}));};li.appendChild(button);
+   const row=document.createElement("label");row.style.display="flex";row.style.alignItems="center";row.style.gap="8px";row.style.padding="5px 8px";row.style.border="1px solid #e5eaf1";row.style.borderRadius="9px";
+   const check=document.createElement("input");check.type="checkbox";check.value=person.id;check.dataset.tournamentFriend="1";check.style.minHeight="18px";check.style.width="18px";
+   const name=document.createElement("span");name.textContent=person.name;row.append(check,name);tournamentList.appendChild(row);
+  }
+  list.appendChild(li);
+ });
+ if(!tournamentList.children.length)tournamentList.textContent="招待できるオンラインのフレンドがいないよ。";
+ const incoming=$("incomingRequests");incoming.innerHTML="";
+ if(data.incoming.length){const heading=document.createElement("p");heading.className="section-title";heading.textContent="届いているフレンド申請";incoming.appendChild(heading);data.incoming.forEach(person=>{const row=document.createElement("p");row.textContent=person.name+" ";const button=document.createElement("button");button.textContent="承認する";button.style.minHeight="34px";button.onclick=()=>socket.send(JSON.stringify({type:"friend_accept",fromId:person.id}));row.appendChild(button);incoming.appendChild(row);});}
+}
+function showInvite(invite){
+ const previous=document.getElementById("gameInvitePopup");if(previous)previous.remove();
+ const popup=document.createElement("div");popup.id="gameInvitePopup";popup.setAttribute("role","alertdialog");popup.setAttribute("aria-live","assertive");
+ Object.assign(popup.style,{position:"fixed",top:"18px",left:"50%",transform:"translateX(-50%)",width:"min(440px,calc(100vw - 24px))",zIndex:"100000",padding:"18px",border:"2px solid #398cff",borderRadius:"16px",background:"#101d31",color:"#edf4ff",boxShadow:"0 14px 45px rgba(0,0,0,.55)",textAlign:"center"});
+ const title=document.createElement("div");title.textContent="⚔️ 対戦招待が届いた！";title.style.cssText="font-size:1.12rem;font-weight:900;margin-bottom:8px;color:#8fc2ff";
+ const message=document.createElement("p");message.textContent=invite.fromName+"さんから対戦に招待されたよ！";message.style.cssText="margin:0 0 8px;font-weight:700";
+ const room=document.createElement("p");room.textContent="ルーム番号："+invite.code;room.style.cssText="margin:0 0 14px;color:#b7c9e2;font-size:.9rem";
+ const actions=document.createElement("div");actions.style.cssText="display:flex;gap:9px;justify-content:center;flex-wrap:wrap";
+ const join=document.createElement("button");join.textContent="参加する！";join.style.cssText="min-width:130px;background:#2878e8;color:white;border:0";
+ join.onclick=()=>{if(socket?.readyState===1){socket.send(JSON.stringify({type:"accept_invite",code:invite.code}));popup.remove();}else{message.textContent="サーバーに接続できていないよ。少し待ってから試してね。";}};
+ const later=document.createElement("button");later.textContent="あとで";later.className="secondary";later.style.cssText="min-width:100px";
+ later.onclick=()=>popup.remove();
+ actions.append(join,later);popup.append(title,message,room,actions);document.body.appendChild(popup);
+ const area=$("inviteNotice");if(area)area.textContent=invite.fromName+"さんから対戦招待が届いているよ。";
+}
+let activeTournamentId=null;
+function showTournamentInvite(invite){
+ const area=$("tournamentInviteNotice");const box=document.createElement("div");box.style.padding="10px";box.style.marginTop="8px";box.style.background="#fff";box.style.border="1px solid #dce5f5";box.style.borderRadius="10px";
+ const p=document.createElement("p");p.textContent=invite.fromName+"さんから大会招待！";box.appendChild(p);
+ const yes=document.createElement("button");yes.textContent="参加する";yes.onclick=()=>socket.send(JSON.stringify({type:"tournament_response",tournamentId:invite.tournamentId,accept:true}));
+ const no=document.createElement("button");no.textContent="辞退";no.className="secondary";no.style.marginLeft="6px";no.onclick=()=>{socket.send(JSON.stringify({type:"tournament_response",tournamentId:invite.tournamentId,accept:false}));box.remove();};
+ box.append(yes,no);area.appendChild(box);
+}
+function renderTournamentState(t){
+ activeTournamentId=t.id;
+ const area=$("tournamentInfo");area.innerHTML="";
+ const heading=document.createElement("p");heading.style.fontWeight="750";heading.textContent=t.status==="lobby"?"大会参加者（招待制）":t.status==="finished"?"大会終了":"大会進行中 ・ "+t.roundNo+"回戦";area.appendChild(heading);
+ const count=document.createElement("p");count.textContent="参加者 "+t.participants.length+" / 16人";area.appendChild(count);
+ const names=document.createElement("p");names.textContent=t.participants.map(p=>p.name).join("、 ");area.appendChild(names);
+ if(t.status==="playing"||t.status==="finished"){
+  const bracket=document.createElement("div");bracket.style.padding="9px";bracket.style.background="#f5f7fb";bracket.style.borderRadius="9px";
+  const title=document.createElement("strong");title.textContent="対戦表";bracket.appendChild(title);
+  (t.matches||[]).forEach(m=>{const line=document.createElement("p");line.style.margin="7px 0 0";line.textContent=m.a+" vs "+m.b+(m.done?"　→ "+(m.winner||"引き分け"):"　（対戦中）");bracket.appendChild(line);});
+  area.appendChild(bracket);
+ }
+ $("startTournament").style.display=t.isHost&&t.status==="lobby"?"block":"none";
+ $("startTournament").disabled=t.participants.length<2;
+ if(t.isHost&&t.status==="lobby")$("startTournament").textContent="大会開始！（"+t.participants.length+"人）";
+}
+$("createTournament").onclick=()=>{
+ const inviteIds=[...document.querySelectorAll('[data-tournament-friend="1"]:checked')].map(x=>x.value);
+ if(inviteIds.length>15){setStatus("招待できるフレンドは15人までだよ。");return;}
+ if(socket?.readyState!==1){setStatus("サーバーに接続してから試してね。");return;}
+ socket.send(JSON.stringify({type:"create_tournament",inviteIds,mode:$("tournamentMode").value}));
+ setStatus("大会を作成して招待を送っているよ…",true);
+};
+$("startTournament").onclick=()=>{if(activeTournamentId&&socket?.readyState===1)socket.send(JSON.stringify({type:"start_tournament",tournamentId:activeTournamentId}));};
+$("searchFriends").onclick=()=>{const query=$("friendSearch").value.trim();if(!query){setStatus("検索する名前を入力してね。");return;}if(socket?.readyState===1)socket.send(JSON.stringify({type:"search_users",query}));};
+$("friendSearch").addEventListener("keydown",e=>{if(e.key==="Enter")$("searchFriends").click();});
+function renderScores(names,values){
+ const area=$("scores");area.innerHTML="";
+ names.forEach((name,i)=>{
+  const box=document.createElement("div");box.className="scorebox";
+  if(values[i]!==previousScores[i])box.classList.add("bump");
+  const label=document.createElement("span");label.textContent=(i===playerIndex?"あなた：":"")+name;
+  const score=document.createElement("strong");score.textContent=values[i]??0;
+  box.append(label,score);area.appendChild(box);
+ });
+}
+function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
+function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
+$("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
+function requestedRoomCode(){const code=$("createCode").value.trim();if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("作成するルーム番号を1〜99で入力してね。");return null;}return code;}
+$("create").onclick=()=>{const code=requestedRoomCode();if(!code)return;if(socket?.readyState===1){$("result").textContent="";savedResult=false;lastSpokenRound=-1;socket.send(JSON.stringify({type:"create",code,name:playerName(),mode:$("gameMode").value}));}};
+$("join").onclick=()=>{const code=$("code").value.trim();lastSpokenRound=-1;if(!/^(?:[1-9]|[1-9]\d)$/.test(code)){setStatus("1〜99のルーム番号を入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
+$("send").onclick=submitAnswer;
+$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submitAnswer();});
+function submitAnswer(){if(canAnswer&&socket?.readyState===1&&$("answer").value.trim()!==""){socket.send(JSON.stringify({type:"answer",answer:$("answer").value}));setAnswerEnabled(false);setStatus("回答を送信したよ。相手の回答を待っています。",true);}}
+function speakReadingNumbers(numbers){
+ if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){
+  $("speechStatus").textContent="このブラウザは音声読み上げに対応していないみたい。";
+  $("question").textContent="音声が使えないため、数字を表示します";
+  $("question").textContent=numbers.join(" ＋ ");
+  return;
+ }
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(numbers.map(n=>String(n)).join("、 "));
+ utterance.lang="ja-JP";utterance.rate=0.78;utterance.pitch=1;
+ utterance.onstart=()=>{$("speechStatus").textContent="読み上げ中…";};
+ utterance.onend=()=>{$("speechStatus").textContent="読み上げ終了。もう一度聞くときはボタンを押してね。";};
+ utterance.onerror=()=>{$("speechStatus").textContent="音声を再生できなかったよ。もう一度ボタンを押してね。";};
+ window.speechSynthesis.speak(utterance);
+}
+$("repeatReading").onclick=()=>{if(currentMode==="reading" && currentSpeechNumbers.length)speakReadingNumbers(currentSpeechNumbers);};
+
+let soloMode=null,soloScore=0,soloMistakes=0,soloSeconds=60,soloQuestionSeconds=30,soloTimer=null,soloAnswer=null,soloRunning=false,soloSelected=null,soloCpuScore=0,soloCpuRound=0,soloCpuWait=0,soloCpuGrade=8;
+let soloBest=JSON.parse(localStorage.getItem("sorobanSoloBest")||"{\"marathon\":0,\"time\":0}");
+function renderSoloRecords(){ $("soloRecords").textContent=`🏆 マラソン最高記録：${soloBest.marathon||0}問　｜　タイムアタック最高記録：${soloBest.time||0}問`; }
+function saveSoloRecord(){const key=soloMode==="marathon"?"marathon":"time";if(soloScore>(soloBest[key]||0)){soloBest[key]=soloScore;localStorage.setItem("sorobanSoloBest",JSON.stringify(soloBest));$("soloStatus").textContent+=`　🎉 自己ベスト更新！`; }renderSoloRecords();if(socket?.readyState===1)socket.send(JSON.stringify({type:"profile_update",marathonBest:soloBest.marathon||0,timeBest:soloBest.time||0}));}
+renderSoloRecords();
+function makeSoloQuestion(){
+ let a,b,c,subtract,question;
+ if(soloMode==="cpu"){
+  const g=soloCpuGrade;
+  if(g>=8){a=Math.floor(Math.random()*9)+1;b=Math.floor(Math.random()*9)+1;question=`${a} + ${b}`;soloAnswer=a+b;}
+  else if(g>=7){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;question=`${a} + ${b}`;soloAnswer=a+b;}
+  else if(g>=5){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<.35;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;soloAnswer=subtract?a+b-c:a+b+c;}
+  else if(g>=3){a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*9)+2;c=Math.floor(Math.random()*90)+10;const op=Math.random()<.5?"×":"+";question=op==="×"?`${a} × ${b}`:`${a} + ${b} + ${c}`;soloAnswer=op==="×"?a*b:a+b+c;}
+  else {a=Math.floor(Math.random()*900)+100;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+2;const type=Math.floor(Math.random()*3);question=type===0?`${a} + ${b} + ${c}`:type===1?`${a} × ${c}`:`${a} - ${b}`;soloAnswer=type===0?a+b+c:type===1?a*c:a-b;}
+ }else{
+  a=Math.floor(Math.random()*90)+10;b=Math.floor(Math.random()*90)+10;c=Math.floor(Math.random()*9)+1;subtract=Math.random()<0.5;soloAnswer=subtract?a+b-c:a+b+c;question=subtract?`${a} + ${b} - ${c}`:`${a} + ${b} + ${c}`;
+ }
+ $("soloQuestion").textContent=question+" = ?";
+ if(soloMode==="cpu")soloCpuWait=soloCpuGrade+Math.floor(Math.random()*3);
+ $("soloAnswer").value="";
+ $("soloAnswer").disabled=false;
+ $("soloSubmit").disabled=false;
+ if(soloMode==="marathon")soloQuestionSeconds=30;
+ updateSoloHud();
+ $("soloAnswer").focus();
+}
+function updateSoloHud(){
+ $("soloScore").textContent=soloScore;
+ $("soloMistakes").textContent=soloMode==="cpu"?soloCpuScore+"点":soloMistakes+" / 3";
+ $("soloTime").textContent=soloMode==="time"?soloSeconds+"秒":soloMode==="marathon"?soloQuestionSeconds+"秒":soloMode==="cpu"?soloCpuRound+"/10問":"--";
+ if(soloMode==="cpu")$("soloTimeLabel").textContent="対戦進行";
+}
+function endSoloGame(message){
+ $("soloPanel").classList.remove("solo-active");$("soloPanel").classList.add("solo-finished");
+ soloRunning=false;
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
+ if(soloMode==="cpu"){
+  $("soloQuestion").textContent=message;
+  $("soloStatus").textContent=soloScore>soloCpuScore?`🏆 勝利！ ${soloScore} - ${soloCpuScore}`:soloScore<soloCpuScore?`CPUの勝ち！ ${soloScore} - ${soloCpuScore}`:`引き分け！ ${soloScore} - ${soloCpuScore}`;
+ }else{
+  saveSoloRecord();$("soloQuestion").textContent=message;
+  $("soloStatus").textContent=soloMode==="marathon"?`ゲームオーバー！正解 ${soloScore} 問！`:`タイムアップ！正解 ${soloScore} 問！`;
+ }
+ $("soloRestart").style.display="block";
+ updateSoloHud();
+}
+function selectSoloMode(mode){
+ $("soloPanel").classList.remove("solo-active","solo-finished");
+ $("cpuSettings").style.display=mode==="cpu"?"block":"none";
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ soloRunning=false;soloSelected=mode;soloMode=mode;
+ $("soloStart").disabled=false;
+ $("soloStart").textContent="スタート";
+ $("soloAnswer").disabled=true;$("soloSubmit").disabled=true;
+ $("soloQuestion").textContent=mode==="marathon"?"1問30秒！3回ミスでゲームオーバー！":"制限時間60秒！ミスすると5秒減る！";
+ $("soloStatus").textContent="モードを選んだよ。スタートを押してね！";
+ $("soloRestart").style.display="none";
+ soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;updateSoloHud();
+ $("soloMainLabel").textContent=mode==="cpu"?"あなたの点数":"正解数";
+ $("soloTimeLabel").textContent=mode==="marathon"?"1問の残り":mode==="cpu"?"対戦進行":"残り時間";
+ if(mode==="cpu"){$("soloMistakes").textContent="0点";$("soloStatus").textContent="CPUの級を選んでスタート！";document.querySelector("#soloPanel .solo-stat:nth-child(2) span").textContent="CPUの点数";}else{document.querySelector("#soloPanel .solo-stat:nth-child(2) span").textContent="ミス";}
+}
+function startSoloGame(){
+ if(!soloSelected)return;
+ $("soloPanel").classList.add("solo-active");$("soloPanel").classList.remove("solo-finished");
+ if(soloTimer){clearInterval(soloTimer);soloTimer=null;}
+ soloMode=soloSelected;soloScore=0;soloMistakes=0;soloSeconds=60;soloQuestionSeconds=30;soloRunning=true;
+ if(soloMode==="cpu"){soloCpuGrade=Number($("cpuGrade").value)||8;soloCpuScore=0;soloCpuRound=1;}
+ $("soloStart").disabled=true;
+ $("soloStatus").textContent=soloMode==="marathon"?"1問30秒！時間切れもミス1回だよ！":soloMode==="cpu"?`CPU ${soloCpuGrade}級との全10問勝負！先に答えよう！`:"60秒勝負！間違えると5秒減るよ！";
+ $("soloRestart").style.display="none";
+ updateSoloHud();makeSoloQuestion();
+ soloTimer=setInterval(()=>{
+  if(!soloRunning)return;
+  if(soloMode==="cpu"){
+   soloCpuWait--;if(soloCpuWait<=0){
+    const accuracy=0.48+(8-soloCpuGrade)*0.065;
+    if(Math.random()<accuracy){soloCpuScore++;$("soloStatus").textContent=`CPUが正解！ ${soloScore} - ${soloCpuScore}`;}
+    else $("soloStatus").textContent="CPUがミス！まだチャンス！";
+    soloCpuRound++;if(soloCpuRound>10){endSoloGame("全10問終了！");return;}makeSoloQuestion();updateSoloHud();
+   }
+  }else if(soloMode==="time"){
+   soloSeconds=Math.max(0,soloSeconds-1);updateSoloHud();
+   if(soloSeconds<=0)endSoloGame("時間切れ！");
+  }else{
+   soloQuestionSeconds=Math.max(0,soloQuestionSeconds-1);updateSoloHud();
+   if(soloQuestionSeconds<=0){
+    soloMistakes++;updateSoloHud();
+    if(soloMistakes>=3){endSoloGame("時間切れ！");return;}
+    $("soloStatus").textContent="時間切れ！ミス "+soloMistakes+" 回目。次の問題！";
+    makeSoloQuestion();
+   }
+  }
+ },1000);
+}
+function submitSoloAnswer(){
+ if(!soloRunning||$("soloAnswer").value.trim()==="")return;
+ const value=Number($("soloAnswer").value);
+ if(value===soloAnswer){
+  soloScore++;
+  if(soloMode==="cpu"){
+   $("soloStatus").textContent=`正解！あなた +1点　${soloScore} - ${soloCpuScore}`;
+   soloCpuRound++;if(soloCpuRound>10){endSoloGame("全10問終了！");return;}
+   updateSoloHud();makeSoloQuestion();return;
+  }
+  $("soloStatus").textContent="正解！！ +1";
+  updateSoloHud();makeSoloQuestion();
+ }else{
+  soloMistakes++;
+  if(soloMode==="time")soloSeconds=Math.max(0,soloSeconds-5);
+  updateSoloHud();
+  $("soloStatus").textContent=soloMode==="marathon"?"不正解！ミス "+soloMistakes+" 回目。":"不正解！5秒マイナス！";
+  if(soloMode==="marathon"&&soloMistakes>=3){endSoloGame("ゲームオーバー！");return;}
+  if(soloMode==="time"&&soloSeconds<=0){endSoloGame("時間切れ！");return;}
+  $("soloAnswer").value="";$("soloAnswer").focus();
+ }
+}
+$("selectCpu").onclick=()=>selectSoloMode("cpu");
+$("selectMarathon").onclick=()=>selectSoloMode("marathon");
+$("selectTimeAttack").onclick=()=>selectSoloMode("time");
+$("soloStart").onclick=startSoloGame;
+$("soloSubmit").onclick=submitSoloAnswer;
+$("soloAnswer").addEventListener("keydown",e=>{if(e.key==="Enter")submitSoloAnswer();});
+$("soloRestart").onclick=()=>{selectSoloMode(soloMode||"marathon");startSoloGame();};
+function createOnlineBattle(mode){
+ const code=requestedRoomCode();if(!code)return;
+ if(socket?.readyState!==1){setStatus("サーバーに接続してから試してね。");return;}
+ $("result").textContent="";savedResult=false;lastSpokenRound=-1;
+ $("room").textContent="作成中...";
+ socket.send(JSON.stringify({type:"create",code,name:playerName(),mode}));
+ setStatus(mode==="marathonBattle"?"マラソン対戦ルームを作成中！":"タイムアタック対戦ルームを作成中！");
+}
+$("onlineMarathon").onclick=()=>createOnlineBattle("marathonBattle");
+$("onlineTimeAttack").onclick=()=>createOnlineBattle("timeBattle");
+
 connect();
-</script></body></html>
+</script>
+</body>
+</html>
