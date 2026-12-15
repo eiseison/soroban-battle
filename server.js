@@ -365,6 +365,7 @@ wss.on("connection", ws => {
 
     if (msg.type === "create_tournament") {
       if (!user) return;
+      leaveRoom(ws);
       const ids=[...new Set((Array.isArray(msg.inviteIds)?msg.inviteIds:[]).map(x=>String(x).slice(0,80)))].filter(id=>id!==user.id && user.friends.has(id)).slice(0,15);
       const invited=ids.map(id=>users.get(id)).filter(target=>target && target.ws && target.ws.readyState===WebSocket.OPEN);
       const id=crypto.randomUUID();
@@ -382,6 +383,7 @@ wss.on("connection", ws => {
       if(!t || t.status!=="lobby" || !t.invitedIds.has(user.id))return;
       t.invitedIds.delete(user.id);
       if(msg.accept && t.participants.length<16) {
+        leaveRoom(ws);
         if(!t.participants.some(p=>p.id===user.id))t.participants.push({id:user.id,name:user.name,ws});
         send(ws,{type:"notice",message:"大会に参加したよ！主催者の開始を待とう。"});
       } else send(ws,{type:"notice",message:"大会招待を辞退したよ。"});
