@@ -130,13 +130,15 @@ function connect(){
    previousScores=[...scores];
    $("myLabel").textContent=`${m.names?.[playerIndex]||"自分"} の得点`;
    $("theirLabel").textContent=`${m.names?.[1-playerIndex]||"相手"} の得点`;
-   $("round").textContent=`${m.round} / ${m.totalRounds} 問`;
-   $("progressbar").style.width=`${(m.round/m.totalRounds)*100}%`;
+   $("round").textContent=m.overtime?`延長戦 ${m.round-m.totalRounds}問目`:`${m.round} / ${m.totalRounds} 問`;
+   $("progressbar").style.width=m.overtime?"100%":`${(m.round/m.totalRounds)*100}%`;
    setStatus(m.players===2?"対戦中！":"相手の参加を待っています",true);
    if(m.question){
     $("question").classList.remove("reveal");void $("question").offsetWidth;
     $("question").textContent=m.question;$("question").classList.add("reveal");
     $("answer").value="";$("result").textContent="";$("result").className="";
+    if(m.deuceStarted){showFeedback("デュース！！ 2点差で決着！","good");}
+    else if(m.overtime){showFeedback("デュース中！ 2点差で決着！","good");}
     if(m.roundWinner!==null && m.roundWinner!==undefined){
      showFeedback(m.roundWinner===playerIndex?"正解！！1ポイントゲット！":"ざんねん！相手が先に正解！",m.roundWinner===playerIndex?"good":"bad");
      setAnswerEnabled(false);
@@ -164,7 +166,8 @@ function updateScore(id,value,boxId,oldValue){
  $(id).textContent=value;
  if(value!==oldValue){const box=$(boxId);box.classList.remove("bump");void box.offsetWidth;box.classList.add("bump");}
 }
-function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}\nfunction setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
+function showFeedback(message,kind=""){const result=$("result");result.textContent=message;result.className=kind;void result.offsetWidth;result.classList.add("feedback");}
+function setAnswerEnabled(enabled){canAnswer=enabled;$("answer").disabled=!enabled;$("send").disabled=!enabled;if(enabled)$("answer").focus();}
 $("copyRoom").onclick=async()=>{const code=$("room").textContent;if(!/^\d{6}$/.test(code)){setStatus("先にルームを作ってね。");return;}try{await navigator.clipboard.writeText(code);setStatus("ルームコードをコピーしたよ！友達に送ってね。",true);}catch{setStatus("コピーできなかったので、コードを選択してコピーしてね。");}};
 $("create").onclick=()=>{if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"create",name:playerName()}));}};
 $("join").onclick=()=>{const code=$("code").value.trim();if(!/^\d{6}$/.test(code)){setStatus("6桁のルームコードを入力してね。");return;}if(socket?.readyState===1){$("result").textContent="";savedResult=false;socket.send(JSON.stringify({type:"join",code,name:playerName()}));}};
