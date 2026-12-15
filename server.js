@@ -1,13 +1,14 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const WebSocket = require("ws");
 
 const PORT = process.env.PORT || 3000;
 const publicDir = path.resolve(__dirname, "public");
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
-  const requested = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const requested = pathname === "/" ? "index.html" : pathname.replace(/^\\/+/, "");
   const full = path.resolve(publicDir, requested);
   if (full !== publicDir && !full.startsWith(publicDir + path.sep)) {
     res.writeHead(403); return res.end("Forbidden");
@@ -24,14 +25,23 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocket.Server({ server });
 const rooms = new Map();
+const users = new Map();
 const rounds = 10;
 
 function send(ws, data) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 function cleanName(value) {
-  const name = String(value || "").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, 16);
+  const name = String(value || "").replace(/[<>\\u0000-\\u001f]/g, "").trim().slice(0, 16);
   return name || "プレイヤー";
+}
+function publicUser(user) {
+  return { id:user.id, name:user.name, online:!!(user.ws && user.ws.readyState === WebSocket.OPEN) };
+}
+function sendFriends(user) {
+  const friends = [...user.friends].map(id => users.get(id)).filter(Boolean).map(publicUser);
+  const incoming = [...user.incoming].map(id => users.get(id)).filter(Boolean).map(publicUser);
+  send(user.ws, {type:"friends", friends, incoming});
 }
 function makeQuestion() {
   const a = Math.floor(Math.random() * 90) + 10;
@@ -69,11 +79,25 @@ function finishRoom(room) {
     room.players[0].score === room.players[1].score ? -1 :
     room.players[0].score > room.players[1].score ? 0 : 1;
   room.players.forEach(p => send(p.ws, {
-    type:"finished",
-    names:room.players.map(x => x.name),
-    scores:room.players.map(x => x.score),
-    winner
+    type:"finished", names:room.players.map(x => x.name),
+    scores:room.players.map(x => x.score), winner
   }));
+}
+function leaveRoom(ws) {
+  if (!ws.roomCode) return;
+  const room = rooms.get(ws.roomCode);
+  ws.roomCode = null;
+  if (!room) return;
+  room.players.forEach(p => { if (p.ws !== ws) send(p.ws, {type:"opponent_left"}); });
+  rooms.delete(room.code);
+}
+function getUser(ws) { return ws.userId ? users.get(ws.userId) : null; }
+function refreshFriends(user) {
+  sendFriends(user);
+  for (const id of user.friends) {
+    const friend = users.get(id);
+    if (friend) sendFriends(friend);
+  }
 }
 wss.on("connection", ws => {
   ws.on("message", raw => {
@@ -81,31 +105,102 @@ wss.on("connection", ws => {
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg !== "object") return;
 
-    if (msg.type === "create") {
-      if (ws.roomCode && rooms.has(ws.roomCode)) {
-        const oldRoom = rooms.get(ws.roomCode);
-        oldRoom.players.forEach(p => send(p.ws, {type:"opponent_left"}));
-        rooms.delete(oldRoom.code);
+    if (msg.type === "register") {
+      const id = String(msg.userId || "").slice(0, 80) || crypto.randomUUID();
+      let user = users.get(id);
+      if (!user) {
+        user = {id, name:cleanName(msg.name), ws, friends:new Set(), incoming:new Set(), outgoing:new Set()};
+        users.set(id, user);
+      } else {
+        if (user.ws && user.ws !== ws) send(user.ws, {type:"session_replaced"});
+        user.name = cleanName(msg.name);
+        user.ws = ws;
       }
+      ws.userId = id;
+      send(ws, {type:"registered", userId:id, name:user.name});
+      sendFriends(user);
+      return;
+    }
+
+    const user = getUser(ws);
+    if (msg.type === "search_users") {
+      if (!user) return;
+      const query = String(msg.query || "").trim().toLocaleLowerCase().slice(0, 16);
+      const results = [...users.values()]
+        .filter(other => other.id !== user.id && query && other.name.toLocaleLowerCase().includes(query))
+        .slice(0, 20).map(other => ({...publicUser(other), isFriend:user.friends.has(other.id), pending:user.outgoing.has(other.id)}));
+      send(ws, {type:"search_results", results});
+      return;
+    }
+    if (msg.type === "friend_request") {
+      if (!user) return;
+      const target = users.get(String(msg.targetId || ""));
+      if (!target || target.id === user.id || user.friends.has(target.id)) {
+        send(ws, {type:"notice", message:"そのプレイヤーは申請できません。"}); return;
+      }
+      if (target.outgoing.has(user.id)) {
+        target.outgoing.delete(user.id); user.incoming.delete(target.id);
+        user.friends.add(target.id); target.friends.add(user.id);
+        send(target.ws, {type:"notice", message:`${user.name}さんとフレンドになりました！`});
+        send(ws, {type:"notice", message:`${target.name}さんとフレンドになりました！`});
+        refreshFriends(user); refreshFriends(target); return;
+      }
+      user.outgoing.add(target.id); target.incoming.add(user.id);
+      send(target.ws, {type:"notice", message:`${user.name}さんからフレンド申請が届きました。`});
+      send(target.ws, {type:"friend_request_received", from:publicUser(user)});
+      send(ws, {type:"notice", message:`${target.name}さんにフレンド申請を送りました。相手の承認を待とう！`});
+      sendFriends(user); return;
+    }
+    if (msg.type === "friend_accept") {
+      if (!user) return;
+      const from = users.get(String(msg.fromId || ""));
+      if (!from || !user.incoming.has(from.id)) return;
+      user.incoming.delete(from.id); from.outgoing.delete(user.id);
+      user.friends.add(from.id); from.friends.add(user.id);
+      send(from.ws, {type:"notice", message:`${user.name}さんが申請を承認しました！`});
+      send(user.ws, {type:"notice", message:`${from.name}さんとフレンドになりました！`});
+      refreshFriends(user); refreshFriends(from); return;
+    }
+    if (msg.type === "invite_friend") {
+      if (!user) return;
+      const target = users.get(String(msg.targetId || ""));
+      const room = ws.roomCode && rooms.get(ws.roomCode);
+      if (!target || !user.friends.has(target.id) || !target.ws || !room || room.players.length !== 1 || room.status !== "waiting") {
+        send(ws, {type:"notice", message:"先にルームを作ってね。相手がオンラインかも確認してね。"}); return;
+      }
+      send(target.ws, {type:"game_invite", fromId:user.id, fromName:user.name, code:room.code});
+      send(ws, {type:"notice", message:`${target.name}さんに対戦招待を送りました！`});
+      return;
+    }
+    if (msg.type === "accept_invite") {
+      if (!user) return;
+      const room = rooms.get(String(msg.code || ""));
+      if (!room || room.players.length >= 2 || room.status !== "waiting") {
+        send(ws, {type:"notice", message:"この招待ルームはもう参加できません。"}); return;
+      }
+      leaveRoom(ws);
+      room.players.push({ws, name:user.name, score:0});
+      ws.roomCode = room.code;
+      send(ws, {type:"joined", code:room.code, playerIndex:1});
+      startRound(room); return;
+    }
+
+    if (msg.type === "create") {
+      leaveRoom(ws);
       let code;
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
-      const room = {
-        code,
-        players: [{ws, name:cleanName(msg.name), score:0}],
-        round:0, question:null, answered:new Set(), status:"waiting"
-      };
+      const room = {code, players:[{ws, name:cleanName(msg.name), score:0}], round:0, question:null, answered:new Set(), status:"waiting"};
       rooms.set(code, room); ws.roomCode = code;
-      send(ws, {type:"joined", code, playerIndex:0});
-      broadcast(room);
+      send(ws, {type:"joined", code, playerIndex:0}); broadcast(room);
     } else if (msg.type === "join") {
       const room = rooms.get(String(msg.code || ""));
       if (!room || room.players.length >= 2 || room.status !== "waiting") {
         send(ws, {type:"error", message:"そのルームには参加できません。コードを確認してね。"}); return;
       }
+      leaveRoom(ws);
       room.players.push({ws, name:cleanName(msg.name), score:0});
       ws.roomCode = room.code;
-      send(ws, {type:"joined", code:room.code, playerIndex:1});
-      startRound(room);
+      send(ws, {type:"joined", code:room.code, playerIndex:1}); startRound(room);
     } else if (msg.type === "answer") {
       const room = rooms.get(ws.roomCode);
       if (!room || room.status !== "playing" || !room.question) return;
@@ -123,10 +218,15 @@ wss.on("connection", ws => {
     }
   });
   ws.on("close", () => {
-    const room = rooms.get(ws.roomCode);
-    if (!room) return;
-    room.players.forEach(p => send(p.ws, {type:"opponent_left"}));
-    rooms.delete(room.code);
+    leaveRoom(ws);
+    const user = getUser(ws);
+    if (user && user.ws === ws) {
+      user.ws = null;
+      for (const id of user.friends) {
+        const friend = users.get(id);
+        if (friend) sendFriends(friend);
+      }
+    }
   });
 });
 server.listen(PORT, () => console.log(`Soroban Battle server listening on ${PORT}`));
